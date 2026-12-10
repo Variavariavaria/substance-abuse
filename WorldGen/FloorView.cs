@@ -2,6 +2,7 @@
 using Godot;
 using SubstanceAbuse.Combat.Data;
 using SubstanceAbuse.Common;
+using SubstanceAbuse.Loot;
 using System.Collections.Generic;
 
 namespace SubstanceAbuse.WorldGen;
@@ -57,6 +58,12 @@ public partial class FloorView : HBoxContainer
 
 			if (data.RoomEnemies.TryGetValue(roomIndex, out EnemyData? enemy))
 				roomInstance.SetEnemy(enemy);
+
+			if (data.RoomContainers.TryGetValue(roomIndex, out List<RoomContainer>? containers))
+				roomInstance.SetContainers(containers);
+
+			if (data.RoomTraders.Contains(roomIndex))
+				roomInstance.SetTrader(true);
 
 			RoomViews.Add(roomInstance);
 			roomIndex++; // Увеличиваем индекс для следующей комнаты

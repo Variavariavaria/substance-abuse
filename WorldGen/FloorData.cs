@@ -1,6 +1,7 @@
 #nullable enable
 using System.Collections.Generic;
 using SubstanceAbuse.Combat.Data;
+using SubstanceAbuse.Loot;
 
 namespace SubstanceAbuse.WorldGen;
 
@@ -13,4 +14,10 @@ public class FloorData
 
     /// <summary>Противники по индексу комнаты на этом этаже.</summary>
     public Dictionary<int, EnemyData> RoomEnemies { get; set; } = new();
+
+    /// <summary>Контейнеры с лутом по индексу комнаты.</summary>
+    public Dictionary<int, List<RoomContainer>> RoomContainers { get; set; } = new();
+
+    /// <summary>Индексы комнат с торговцем.</summary>
+    public HashSet<int> RoomTraders { get; set; } = new();
 }

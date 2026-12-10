@@ -1,6 +1,8 @@
 #nullable enable
+using System.Collections.Generic;
 using Godot;
 using SubstanceAbuse.Combat.Data;
+using SubstanceAbuse.Loot;
 using SubstanceAbuse.UI;
 
 namespace SubstanceAbuse.WorldGen;
@@ -17,6 +19,20 @@ public partial class RoomView : PanelContainer
 	public EnemyData? Enemy { get; private set; }
 	public bool HasEnemy => Enemy != null;
 	public bool IsPlayerCurrent { get; private set; }
+	public bool HasTrader { get; private set; }
+	public IReadOnlyList<RoomContainer> Containers { get; private set; } = System.Array.Empty<RoomContainer>();
+	public bool HasUnlootedContainers
+	{
+		get
+		{
+			foreach (RoomContainer container in Containers)
+			{
+				if (!container.IsLooted) return true;
+			}
+
+			return false;
+		}
+	}
 
 	private Label? _label;
 	private Label? _enemyLabel;
@@ -69,6 +85,28 @@ public partial class RoomView : PanelContainer
 		ApplyVisualState();
 	}
 
+	/// <summary>Контейнеры комнаты (после лута визуал обновляется).</summary>
+	public void SetContainers(IReadOnlyList<RoomContainer> containers)
+	{
+		Containers = containers;
+		ApplyLabel();
+		ApplyVisualState();
+	}
+
+	public void SetTrader(bool hasTrader)
+	{
+		HasTrader = hasTrader;
+		ApplyLabel();
+		ApplyVisualState();
+	}
+
+	/// <summary>Обновляет подпись и рамку после изменения состояния контейнеров.</summary>
+	public void RefreshState()
+	{
+		ApplyLabel();
+		ApplyVisualState();
+	}
+
 	/// <summary>Подсветка комнаты, в которой сейчас стоит игрок.</summary>
 	public void SetPlayerCurrent(bool isCurrent)
 	{
@@ -110,7 +148,11 @@ public partial class RoomView : PanelContainer
 		if (_label == null) return;
 
 		string displayName = UiStyle.GetRoomDisplayName(RoomId);
-		_label.Text = IsStairs ? $"⇅\n{displayName}" : displayName;
+		string text = IsStairs ? $"⇅\n{displayName}" : displayName;
+		if (HasTrader) text += "\n₽ торговец";
+		else if (HasUnlootedContainers) text += "\n[?]";
+
+		_label.Text = text;
 		_label.AddThemeColorOverride("font_color", IsBase ? UiStyle.Accent : Colors.White);
 
 		if (_enemyLabel != null)
@@ -144,6 +186,17 @@ public partial class RoomView : PanelContainer
 		{
 			border = UiStyle.BorderDanger;
 			tint = new Color(1f, 0.82f, 0.82f);
+		}
+		else if (HasUnlootedContainers)
+		{
+			border = UiStyle.RoomLootBorder;
+			tint = new Color(1f, 0.95f, 0.82f);
+		}
+
+		if (HasTrader && !HasEnemy)
+		{
+			border = UiStyle.RoomBaseBorder;
+			tint = new Color(0.85f, 1f, 0.95f);
 		}
 
 		int borderWidth = 1;

@@ -101,25 +101,64 @@ public static class WorldGenerator
                 }
             }
 
-            // 4. Спавн противников в обычных комнатах (40%)
-            if (i != 100 && i != 99)
+            // 4. Спавн противников, контейнеров и торговцев
+            float difficulty = MetaData.Instance?.DifficultyMultiplier ?? 1f;
+
+            if (i == 0 || i == bossFloor)
+            {
+                string bossId = i == 0 ? "boss_heart" : "boss_warden";
+                floor.RoomEnemies[0] = CombatCatalog.CreateEnemyById(bossId, difficulty);
+            }
+            else if (i != 100 && i != 99)
             {
                 for (int roomIndex = 0; roomIndex < floor.Rooms.Count; roomIndex++)
                 {
                     string roomId = floor.Rooms[roomIndex];
-                    if (roomId == "Empty" || roomId.Contains("Stair") || roomId.Contains("Boss"))
+                    if (roomId == "Empty" || roomId.Contains("Stair"))
                         continue;
 
                     if (rng.Range(1, 100) <= 40)
-                        floor.RoomEnemies[roomIndex] = CombatCatalog.CreateTestEnemy();
+                        floor.RoomEnemies[roomIndex] =
+                            CombatCatalog.CreateEnemyForFloor(i, floor.Tag, difficulty);
+
+                    List<Loot.RoomContainer> containers =
+                        Loot.LootGenerator.GenerateForRoom(roomId, floor.Tag, i, roomIndex);
+                    if (containers.Count > 0)
+                        floor.RoomContainers[roomIndex] = containers;
+                }
+            }
+
+            // Торговец «Крысолов» на каждом 15-м этаже.
+            if (i is 85 or 70 or 55 or 40 or 25 or 10)
+            {
+                int traderRoom = FindTraderRoom(floor, rng);
+                if (traderRoom >= 0)
+                {
+                    floor.RoomTraders.Add(traderRoom);
+                    floor.RoomEnemies.Remove(traderRoom);
                 }
             }
 
             floors.Add(floor);
         }
 
-        GameLog.Info($"Спавн противников: {floors.Sum(f => f.RoomEnemies.Count)} комнат с врагами");
+        GameLog.Info($"Спавн противников: {floors.Sum(f => f.RoomEnemies.Count)} комнат с врагами, " +
+                     $"{floors.Sum(f => f.RoomContainers.Values.Sum(c => c.Count))} контейнеров");
         return floors;
+    }
+
+    private static int FindTraderRoom(FloorData floor, RNG rng)
+    {
+        var candidates = new List<int>();
+        for (int i = 0; i < floor.Rooms.Count; i++)
+        {
+            string roomId = floor.Rooms[i];
+            if (roomId == "Empty" || roomId.Contains("Stair")) continue;
+            candidates.Add(i);
+        }
+
+        if (candidates.Count == 0) return -1;
+        return candidates[rng.Range(0, candidates.Count - 1)];
     }
 
     private static string GetRandomRoomForTag(string tag, RNG rng)
