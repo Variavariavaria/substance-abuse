@@ -184,7 +184,8 @@ public partial class StatsPage : Control
 
 	private static void UpdateBar(ProgressBar bar, Label value, int current, int max)
 	{
-		bar.MaxValue = max;
+		// MaxValue = 0 недопустим для ProgressBar: при нулевом максимуме показываем пустую полосу.
+		bar.MaxValue = Math.Max(1, max);
 		bar.Value = current;
 		value.Text = UiStyle.Text.Fraction(current, max);
 	}
