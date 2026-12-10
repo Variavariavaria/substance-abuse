@@ -6,6 +6,7 @@ using SubstanceAbuse.Characters;
 using SubstanceAbuse.Combat.Data;
 using SubstanceAbuse.Common;
 using SubstanceAbuse.GameCore;
+using SubstanceAbuse.Items;
 
 namespace SubstanceAbuse.Combat.Logic;
 
@@ -103,6 +104,22 @@ public class CombatSession
     /// <summary>Применение действия вне очереди — используется детерминированной самопроверкой.</summary>
     public bool ApplyActionDirect(ICombatant actor, ICombatant target, ActionData action) =>
         ApplyAction(actor, target, action);
+
+    /// <summary>Использование расходника в свой ход: не тратит ход.</summary>
+    public bool TryUseItem(ItemData item)
+    {
+        if (Outcome != CombatOutcome.InProgress || !WaitingForPlayerInput)
+        {
+            GameLog.Warn("Предметы можно использовать только в свой ход");
+            return false;
+        }
+
+        if (!_playerData.UseConsumable(item)) return false;
+
+        AppendLog($"{Player.Name} использует предмет: {item.ItemName}");
+        StateChanged?.Invoke();
+        return true;
+    }
 
     private void BeginTurn()
     {

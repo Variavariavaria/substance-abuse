@@ -7,6 +7,7 @@ using SubstanceAbuse.Characters;
 using SubstanceAbuse.Combat.Data;
 using SubstanceAbuse.Combat.Logic;
 using SubstanceAbuse.Common;
+using SubstanceAbuse.Items;
 using SubstanceAbuse.UI;
 
 namespace SubstanceAbuse.Combat.UI;
@@ -43,6 +44,7 @@ public partial class CombatOverlay : Control
     private Label _sanityValue = null!;
     private RichTextLabel _journal = null!;
     private GridContainer _actionsPanel = null!;
+    private HFlowContainer _itemPanel = null!;
     private VBoxContainer _resultPanel = null!;
     private Label _resultLabel = null!;
     private Button _continueButton = null!;
@@ -120,6 +122,12 @@ public partial class CombatOverlay : Control
         _actionsPanel.AddThemeConstantOverride("h_separation", 8);
         _actionsPanel.AddThemeConstantOverride("v_separation", 6);
         root.AddChild(_actionsPanel);
+
+        _itemPanel = new HFlowContainer();
+        _itemPanel.AddThemeConstantOverride("h_separation", 4);
+        _itemPanel.AddThemeConstantOverride("v_separation", 4);
+        _itemPanel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        root.AddChild(_itemPanel);
 
         _resultPanel = new VBoxContainer
         {
@@ -370,6 +378,45 @@ public partial class CombatOverlay : Control
             button.Pressed += () => OnActionPressed(captured);
             _actionsPanel.AddChild(button);
         }
+
+        RebuildConsumables(show);
+    }
+
+    private void RebuildConsumables(bool show)
+    {
+        foreach (Godot.Node child in _itemPanel.GetChildren())
+        {
+            _itemPanel.RemoveChild(child);
+            child.QueueFree();
+        }
+
+        if (!show || _playerData == null)
+        {
+            _itemPanel.Visible = false;
+            return;
+        }
+
+        var consumables = _playerData.Inventory.OfType<ConsumableData>().Take(6).ToList();
+        if (consumables.Count == 0)
+        {
+            _itemPanel.Visible = false;
+            return;
+        }
+
+        _itemPanel.Visible = true;
+        _itemPanel.AddChild(UiStyle.Small("Предметы:", UiStyle.MutedText));
+        foreach (ConsumableData item in consumables)
+        {
+            var button = new Button
+            {
+                Text = item.ItemName,
+                TooltipText = item.Description,
+            };
+            UiStyle.ApplyCompactButtonTheme(button);
+            ConsumableData captured = item;
+            button.Pressed += () => _session?.TryUseItem(captured);
+            _itemPanel.AddChild(button);
+        }
     }
 
     private bool CanUse(ActionData action)
@@ -397,6 +444,7 @@ public partial class CombatOverlay : Control
         bool defeated = _session.Outcome == CombatOutcome.PlayerDefeated;
         _baseButton.Visible = defeated;
         _menuButton.Visible = defeated;
+        _baseButton.Text = "Принять поражение";
 
         _resultLabel.Text = _session.Outcome switch
         {

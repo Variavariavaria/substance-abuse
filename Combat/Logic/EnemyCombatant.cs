@@ -35,7 +35,7 @@ public class EnemyCombatant : ICombatant
     public int SanityMax => Data.MaxSanity;
 
     public double DamageMod => Data.DamageMod;
-    public int ArmorDefence => 0;
+    public int ArmorDefence => Data.ArmourDefence;
     public bool HasWeapon => false;
     public (int Min, int Max)? WeaponDamageRange => null;
 

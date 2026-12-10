@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using SubstanceAbuse.Common;
 
 namespace SubstanceAbuse.Characters;
@@ -20,6 +21,22 @@ public class NotebookData
 
 	/// <summary>Вызывается только при добавлении найденной записки.</summary>
 	public event Action? NotesChanged;
+
+	/// <summary>Заменяет найденные записки и текст страницы (загрузка сохранения).</summary>
+	public void LoadState(string playerText, IEnumerable<NoteData> notes)
+	{
+		PlayerText = playerText ?? "";
+		_found.Clear();
+		foreach (NoteData note in notes)
+		{
+			if (string.IsNullOrWhiteSpace(note.NoteId)) continue;
+			if (_found.Any(n => n.NoteId == note.NoteId)) continue;
+			_found.Add(note);
+		}
+
+		GameLog.Info($"Загружена записная книжка: {_found.Count} записк.");
+		NotesChanged?.Invoke();
+	}
 
 	/// <summary>Сохраняет текст страницы игрока. Событие намеренно не вызывается, чтобы не сбивать курсор.</summary>
 	public void SetPlayerText(string? text)

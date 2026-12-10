@@ -15,6 +15,8 @@ public partial class EnemyData : Resource
     [Export] public int MaxStamina { get; set; } = 5;
     [Export] public int MaxSanity { get; set; } = 5;
     [Export] public double DamageMod { get; set; } = 1.0;
+    [Export] public int ArmourDefence { get; set; } = 0;
     [Export] public int XpReward { get; set; } = 10;
+    [Export] public bool IsBoss { get; set; } = false;
     [Export] public Array<ActionData> Actions { get; set; } = new();
 }

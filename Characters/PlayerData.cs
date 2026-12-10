@@ -259,6 +259,177 @@ public class PlayerData
 		return true;
 	});
 
+	// ---- Предметы по ID (лут, крафт, торговля, сохранения) ----
+	public int CountItem(string itemId) =>
+		_inventory.Count(i => i.ItemID == itemId);
+
+	public ItemData? FindInventoryItem(string itemId) =>
+		_inventory.FirstOrDefault(i => i.ItemID == itemId);
+
+	public bool AddItemById(string itemId)
+	{
+		ItemData? item = ItemCatalog.CreateById(itemId);
+		return item != null && AddItem(item);
+	}
+
+	public bool RemoveItemById(string itemId, int count = 1) => Safe(() =>
+	{
+		if (count <= 0) return false;
+
+		int removed = 0;
+		for (int i = _inventory.Count - 1; i >= 0 && removed < count; i--)
+		{
+			if (_inventory[i].ItemID != itemId) continue;
+			_inventory.RemoveAt(i);
+			removed++;
+		}
+
+		if (removed == 0)
+		{
+			GameLog.Warn($"Предмета «{itemId}» нет в инвентаре");
+			return false;
+		}
+
+		GameLog.Info($"Удалено предметов «{itemId}»: {removed}");
+		InventoryChanged?.Invoke();
+		return true;
+	});
+
+	// ---- Расходники ----
+	public bool UseConsumable(ItemData? item) => Safe(() =>
+	{
+		if (item is not ConsumableData consumable)
+		{
+			GameLog.Warn($"'{item?.ItemName}' не расходник");
+			return false;
+		}
+
+		if (!_inventory.Contains(item))
+		{
+			GameLog.Warn($"Расходника '{item.ItemName}' нет в инвентаре");
+			return false;
+		}
+
+		if (consumable.HealPhysical > 0) ModifyHealth(consumable.HealPhysical);
+		if (consumable.RestoreStamina > 0) ModifyStamina(consumable.RestoreStamina);
+		if (consumable.HealMental != 0) ModifySanity(consumable.HealMental);
+
+		if (!string.IsNullOrEmpty(consumable.RemoveEffectId))
+			RemoveEffect(consumable.RemoveEffectId);
+
+		if (!string.IsNullOrEmpty(consumable.ApplyEffectId))
+		{
+			EffectData? effect = CombatCatalog.TryGetEffect(consumable.ApplyEffectId);
+			if (effect != null)
+				AddEffect(effect, Math.Max(1, consumable.ApplyEffectStacks));
+		}
+
+		_inventory.Remove(item);
+		GameLog.Info($"Использован расходник: {item.ItemName}");
+		InventoryChanged?.Invoke();
+		StatsChanged?.Invoke();
+		EffectsChanged?.Invoke();
+		return true;
+	});
+
+	// ---- Загрузка из сохранения ----
+	/// <summary>Восстанавливает базовые характеристики игрока (используется SaveSystem).</summary>
+	public void ApplySaveStats(
+		int xp, int xpToLevelUp, int level, int upgradePoints,
+		int dedication, int aspiration, int negotiation, int reservation,
+		double damageMod,
+		int healthCurrent, int healthMax,
+		int staminaCurrent, int staminaMax,
+		int sanityCurrent, int sanityMax)
+	{
+		XP = Math.Max(0, xp);
+		XPtoLVLup = Math.Max(1, xpToLevelUp);
+		Level = Math.Max(1, level);
+		UpgradePoints = Math.Max(0, upgradePoints);
+		Dedication = Math.Max(0, dedication);
+		Aspiration = Math.Max(0, aspiration);
+		Negotiation = Math.Max(0, negotiation);
+		Reservation = Math.Max(0, reservation);
+		DamageMod = damageMod > 0 ? damageMod : 1.0;
+
+		HealthPointsMax = Math.Max(1, healthMax);
+		StaminaMax = Math.Max(0, staminaMax);
+		SanityPointsMax = Math.Max(1, sanityMax);
+		HealthPointsCurrent = Math.Clamp(healthCurrent, 0, HealthPointsMax);
+		StaminaCurrent = Math.Clamp(staminaCurrent, 0, StaminaMax);
+		SanityPointsCurrent = Math.Clamp(sanityCurrent, 0, SanityPointsMax);
+
+		StatsChanged?.Invoke();
+	}
+
+	/// <summary>Полностью заменяет инвентарь и экипировку по списку ItemID.</summary>
+	public void LoadInventory(IEnumerable<string> inventoryIds, string? weaponId, string? armorId)
+	{
+		_inventory.Clear();
+		Weapon = null;
+		Armor = null;
+
+		foreach (string id in inventoryIds)
+		{
+			ItemData? item = ItemCatalog.CreateById(id);
+			if (item != null) _inventory.Add(item);
+		}
+
+		ItemData? weapon = ItemCatalog.CreateById(weaponId);
+		if (weapon is WeaponData) Weapon = weapon;
+
+		ItemData? armor = ItemCatalog.CreateById(armorId);
+		if (armor is ArmorData) Armor = armor;
+
+		GameLog.Info($"Загружен инвентарь: {_inventory.Count} предметов");
+		InventoryChanged?.Invoke();
+		EquipmentChanged?.Invoke();
+	}
+
+	/// <summary>Заменяет набор изученных действий (базовые остаются всегда).</summary>
+	public void LoadActions(IEnumerable<string> actionIds)
+	{
+		_actions.RemoveAll(a => a.Category != ActionCategory.Basic);
+		foreach (string id in actionIds)
+		{
+			ActionData? action = CombatCatalog.TryGetAction(id);
+			if (action != null) LearnAction(action);
+		}
+	}
+
+	/// <summary>Заменяет активные эффекты.</summary>
+	public void LoadEffects(IEnumerable<(string effectId, int stacks)> effects)
+	{
+		_effects.Clear();
+		foreach ((string effectId, int stacks) in effects)
+		{
+			EffectData? effect = CombatCatalog.TryGetEffect(effectId);
+			if (effect != null && stacks > 0)
+				ActiveEffect.AddOrStack(_effects, effect, stacks);
+		}
+
+		ClampToEffectiveMax();
+		EffectsChanged?.Invoke();
+	}
+
+	/// <summary>Убирает предметы по ID без событий — для атомарного лута/крафта.</summary>
+	public bool TryConsumeIngredients(IEnumerable<(string itemId, int count)> ingredients)
+	{
+		foreach ((string itemId, int count) in ingredients)
+		{
+			if (CountItem(itemId) < count)
+			{
+				GameLog.Warn($"Недостаточно «{itemId}»: есть {CountItem(itemId)}, нужно {count}");
+				return false;
+			}
+		}
+
+		foreach ((string itemId, int count) in ingredients)
+			RemoveItemById(itemId, count);
+
+		return true;
+	}
+
 	// ---- Экипировка (экипированный предмет в Inventory не хранится) ----
 	public bool EquipWeapon(ItemData? item) => Safe(() =>
 	{

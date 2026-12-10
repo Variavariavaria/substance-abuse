@@ -49,6 +49,7 @@ public static class UiStyle
 	public static readonly Color RoomEnemyBackground = Color.FromHtml("#241214");
 	public static readonly Color RoomBossBorder = Color.FromHtml("#7a2658");
 	public static readonly Color RoomNormalBackground = Color.FromHtml("#1a1a1f");
+	public static readonly Color RoomLootBorder = Color.FromHtml("#8a7a3d");
 	public static readonly Color HeaderBarBackground = Color.FromHtml("#0e0e11");
 	public static readonly Color JournalBackground = Color.FromHtml("#0a0a0d");
 
@@ -339,6 +340,7 @@ public static class UiStyle
 
 		public const string Equip = "Экипировать";
 		public const string Unequip = "Снять";
+		public const string Use = "Использовать";
 		public const string Empty = "Пусто";
 		public const string NotebookPlaceholder = "Запишите что-нибудь…";
 		public const string PreviousPage = "<-";
@@ -346,6 +348,10 @@ public static class UiStyle
 
 		public const string ToPlayer = "К игроку";
 		public const string Menu = "Меню";
+		public const string Save = "Сохранить";
+		public const string Loot = "Обыскать";
+		public const string Base = "База";
+		public const string Trade = "Торговля";
 		public const string Battle = "БОЙ";
 		public const string YourTurn = "Ваш ход";
 		public const string EnemyTurn = "Ход противника...";

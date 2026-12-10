@@ -29,16 +29,28 @@ public static class DevSeed
         return player;
     }
 
-    private static ItemData[] CreateItems() => new ItemData[]
+    private static ItemData[] CreateItems()
     {
-        new WeaponData { ItemID = "weapon_rusty_knife", ItemName = "Ржавый нож", Rarity = 0, MinDamage = 1, MaxDamage = 3 },
-        new ArmorData { ItemID = "armor_padded_jacket", ItemName = "Ватник", Rarity = 0, DefenceMod = 1 },
-        new ItemData { ItemID = "junk_tin_can", ItemName = "Консервная банка", Rarity = 0 },
-        new ItemData { ItemID = "med_syringe", ItemName = "Шприц", Rarity = 1 },
-        new WeaponData { ItemID = "weapon_crowbar", ItemName = "Монтировка", Rarity = 1, MinDamage = 2, MaxDamage = 5 },
-        new ItemData { ItemID = "jewel_gold_ring", ItemName = "Золотое кольцо", Rarity = 3 },
-        new ArmorData { ItemID = "armor_riot_vest", ItemName = "Бронежилет", Rarity = 2, DefenceMod = 3 },
-    };
+        string[] ids =
+        {
+            "weapon_rusty_knife",
+            "armor_padded_jacket",
+            "junk_tin_can",
+            "med_syringe",
+            "weapon_crowbar",
+            "jewel_gold_ring",
+            "armor_riot_vest",
+        };
+
+        var items = new System.Collections.Generic.List<ItemData>();
+        foreach (string id in ids)
+        {
+            ItemData? item = ItemCatalog.CreateById(id);
+            if (item != null) items.Add(item);
+        }
+
+        return items.ToArray();
+    }
 
     private static NoteData[] CreateNotes() => new NoteData[]
     {

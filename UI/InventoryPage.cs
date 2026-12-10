@@ -151,6 +151,13 @@ public partial class InventoryPage : Control
             equip.Pressed += () => Equip(item);
             row.AddChild(equip);
         }
+        else if (item is ConsumableData)
+        {
+            var use = new Button { Text = UiStyle.Text.Use, TooltipText = item.Description };
+            UiStyle.ApplyButtonTheme(use, UiStyle.BorderAccent);
+            use.Pressed += () => Use(item);
+            row.AddChild(use);
+        }
 
         return card;
     }
@@ -159,8 +166,15 @@ public partial class InventoryPage : Control
     {
         WeaponData weapon => UiStyle.Text.WeaponDamage(weapon),
         ArmorData armor => UiStyle.Text.ArmorDefence(armor),
+        ConsumableData => item.Description,
+        ItemData { Category: ItemCategory.Component } => $"{item.Description} · Ценность: {item.BaseValue}",
         _ => UiStyle.Text.Rarity(item.Rarity),
     };
+
+    private void Use(ItemData item)
+    {
+        _player?.UseConsumable(item);
+    }
 
     private void Equip(ItemData item)
     {

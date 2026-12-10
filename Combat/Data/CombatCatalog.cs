@@ -1,4 +1,5 @@
 #nullable enable
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -19,26 +20,133 @@ public static class CombatCatalog
     public static ActionData GetAction(string actionId) =>
         AllActions.First(a => a.ActionId == actionId);
 
+    public static ActionData? TryGetAction(string? actionId) =>
+        string.IsNullOrWhiteSpace(actionId)
+            ? null
+            : AllActions.FirstOrDefault(a => a.ActionId == actionId);
+
+    public static EffectData? TryGetEffect(string? effectId) =>
+        string.IsNullOrWhiteSpace(effectId)
+            ? null
+            : AllEffects.FirstOrDefault(e => e.EffectId == effectId);
+
     public static EnemyData CreateTestEnemy()
     {
-        var actions = new Godot.Collections.Array<ActionData>
+        return BuildEnemy(
+            "enemy_crazed_resident", "Обезумевший жилец",
+            "Бывший обитатель башни, потерявший рассудок.",
+            12, 5, 5, 1.0, 0, 15,
+            "strike", "rest", "kick", "get_angry");
+    }
+
+    /// <summary>Все ID обычных врагов, боссов и торговцев бестиария.</summary>
+    public static IReadOnlyList<string> AllEnemyIds => new[]
+    {
+        "enemy_crazed_resident", "enemy_hungry_drifter", "enemy_mutant_rat",
+        "enemy_sector_guard", "enemy_pyromaniac", "enemy_abyss_cultist",
+        "enemy_lower_aberration", "enemy_chthonic_horror",
+        "boss_warden", "boss_heart",
+    };
+
+    /// <summary>Создаёт врага по ID с учётом множителя сложности (HP и урон).</summary>
+    public static EnemyData CreateEnemyById(string enemyId, float difficulty = 1f)
+    {
+        EnemyData enemy = enemyId switch
         {
-            GetAction("strike"),
-            GetAction("rest"),
-            GetAction("kick"),
-            GetAction("get_angry"),
+            "enemy_hungry_drifter" => BuildEnemy(
+                enemyId, "Голодный бродяга", "Кожа да кости, но голод сильнее боли.",
+                10, 5, 4, 1.0, 0, 12, "strike", "rest", "enemy_wither"),
+            "enemy_mutant_rat" => BuildEnemy(
+                enemyId, "Мутировавшая крыса", "Размером с собаку и вдвое злее.",
+                8, 4, 3, 0.85, 0, 10, "strike", "rest", "enemy_rend"),
+            "enemy_sector_guard" => BuildEnemy(
+                enemyId, "Охранник сектора", "Броня ещё держит, а приказы давно кончились.",
+                18, 7, 8, 1.15, 2, 25, "strike", "kick", "rest"),
+            "enemy_pyromaniac" => BuildEnemy(
+                enemyId, "Пиромант-фанатик", "Огонь для него — молитва.",
+                16, 6, 6, 1.1, 0, 28, "strike", "enemy_ignite", "rest"),
+            "enemy_abyss_cultist" => BuildEnemy(
+                enemyId, "Сектант Бездны", "Шепчет имена, которых не должно быть.",
+                15, 6, 10, 1.0, 0, 30, "enemy_whisper", "insult", "strike", "rest"),
+            "enemy_lower_aberration" => BuildEnemy(
+                enemyId, "Аберрация нижних ярусов", "Плоть, стены и голос — одно и то же.",
+                22, 7, 7, 1.25, 1, 40, "enemy_rend", "enemy_whisper", "rest"),
+            "enemy_chthonic_horror" => BuildEnemy(
+                enemyId, "Хтонический ужас", "Смотреть на него — уже поражение.",
+                28, 8, 10, 1.35, 2, 55, "enemy_abyss_gaze", "enemy_rend", "strike", "rest"),
+            "boss_warden" => BuildBossEnemy(
+                enemyId, "Комендант Яруса", "Хранитель печати, что закрывает спуск ниже.",
+                35, 8, 12, 1.25, 3, 60, "boss_slam", "kick", "strike", "rest"),
+            "boss_heart" => BuildBossEnemy(
+                enemyId, "Сердце Башни", "Оно бьётся медленно, но его слышит каждый этаж.",
+                60, 10, 20, 1.4, 2, 150, "boss_slam", "boss_inferno", "boss_heartbeat", "boss_rage", "rest"),
+            _ => CreateTestEnemy(),
         };
+
+        enemy.MaxHealth = Math.Max(1, (int)Math.Round(enemy.MaxHealth * difficulty));
+        enemy.DamageMod *= difficulty;
+        return enemy;
+    }
+
+    /// <summary>Враг под глубину этажа и тематику комнаты.</summary>
+    public static EnemyData CreateEnemyForFloor(int floorNumber, string roomTag, float difficulty)
+    {
+        string id;
+        if (floorNumber >= 70)
+            id = roomTag == "Medical" ? "enemy_mutant_rat" : "enemy_crazed_resident";
+        else if (floorNumber >= 30)
+            id = roomTag switch
+            {
+                "Technical" => "enemy_sector_guard",
+                "Occult" => "enemy_abyss_cultist",
+                "Medical" => "enemy_pyromaniac",
+                _ => "enemy_crazed_resident",
+            };
+        else
+            id = roomTag == "Occult" ? "enemy_chthonic_horror" : "enemy_lower_aberration";
+
+        return CreateEnemyById(id, difficulty);
+    }
+
+    private static EnemyData BuildEnemy(
+        string id, string name, string description,
+        int hp, int stamina, int sanity, double damageMod, int armour, int xp,
+        params string[] actionIds)
+    {
+        return BuildEnemyCore(id, name, description, hp, stamina, sanity, damageMod, armour, xp,
+            actionIds, isBoss: false);
+    }
+
+    private static EnemyData BuildBossEnemy(
+        string id, string name, string description,
+        int hp, int stamina, int sanity, double damageMod, int armour, int xp,
+        params string[] actionIds)
+    {
+        return BuildEnemyCore(id, name, description, hp, stamina, sanity, damageMod, armour, xp,
+            actionIds, isBoss: true);
+    }
+
+    private static EnemyData BuildEnemyCore(
+        string id, string name, string description,
+        int hp, int stamina, int sanity, double damageMod, int armour, int xp,
+        string[] actionIds, bool isBoss)
+    {
+        var actions = new Godot.Collections.Array<ActionData>();
+        foreach (string actionId in actionIds)
+            actions.Add(GetAction(actionId));
 
         return new EnemyData
         {
-            EnemyId = "enemy_crazed_resident",
-            EnemyName = "Обезумевший жилец",
-            Description = "Бывший обитатель башни, потерявший рассудок.",
-            MaxHealth = 12,
-            MaxStamina = 5,
-            MaxSanity = 5,
-            DamageMod = 1.0,
-            XpReward = 15,
+            EnemyId = id,
+            EnemyName = name,
+            Description = description,
+            MaxHealth = hp,
+            MaxStamina = stamina,
+            MaxSanity = sanity,
+            DamageMod = damageMod,
+            ArmourDefence = armour,
+            XpReward = xp,
+            IsBoss = isBoss,
             Actions = actions,
         };
     }
@@ -273,6 +381,104 @@ public static class CombatCatalog
             Category = ActionCategory.Reservation,
             SelfEffects = Entries(("fleeing", 1, 1)),
             Description = "Накладывает «Побег»: в фазе эффектов вы покинете бой.",
+        },
+
+        // ---- Действия противников ----
+        new ActionData
+        {
+            ActionId = "enemy_wither",
+            ActionName = "Иссушающее касание",
+            Category = ActionCategory.EnemyOnly,
+            MinPhysicalDamage = 1,
+            MaxPhysicalDamage = 2,
+            StaminaCost = 1,
+            TargetEffects = Entries(("exhaustion", 1, 1)),
+            Description = "1–2 урона и «Истощение» цели.",
+        },
+        new ActionData
+        {
+            ActionId = "enemy_rend",
+            ActionName = "Разрыв",
+            Category = ActionCategory.EnemyOnly,
+            MinPhysicalDamage = 3,
+            MaxPhysicalDamage = 6,
+            StaminaCost = 2,
+            Description = "3–6 физического урона.",
+        },
+        new ActionData
+        {
+            ActionId = "enemy_ignite",
+            ActionName = "Воспламенение",
+            Category = ActionCategory.EnemyOnly,
+            MinPhysicalDamage = 1,
+            MaxPhysicalDamage = 3,
+            StaminaCost = 2,
+            TargetEffects = Entries(("burning", 1, 2)),
+            Description = "1–3 урона и «Горение» на цель.",
+        },
+        new ActionData
+        {
+            ActionId = "enemy_whisper",
+            ActionName = "Шёпот Бездны",
+            Category = ActionCategory.EnemyOnly,
+            MinMentalDamage = 2,
+            MaxMentalDamage = 4,
+            StaminaCost = 1,
+            TargetEffects = Entries(("overconfidence", 1, 1)),
+            Description = "2–4 ментального урона и «Самоуверенность».",
+        },
+        new ActionData
+        {
+            ActionId = "enemy_abyss_gaze",
+            ActionName = "Взгляд Бездны",
+            Category = ActionCategory.EnemyOnly,
+            MinMentalDamage = 3,
+            MaxMentalDamage = 5,
+            StaminaCost = 2,
+            SelfEffects = Entries(("anger", 1, 1)),
+            Description = "3–5 ментального урона; сам приходит в «Гнев».",
+        },
+        new ActionData
+        {
+            ActionId = "boss_slam",
+            ActionName = "Сокрушающий удар",
+            Category = ActionCategory.EnemyOnly,
+            MinPhysicalDamage = 5,
+            MaxPhysicalDamage = 9,
+            StaminaCost = 2,
+            TargetEffects = Entries(("knocked_down", 1, 1)),
+            Description = "5–9 урона и «Опрокинут».",
+        },
+        new ActionData
+        {
+            ActionId = "boss_inferno",
+            ActionName = "Инферно",
+            Category = ActionCategory.EnemyOnly,
+            MinPhysicalDamage = 3,
+            MaxPhysicalDamage = 5,
+            StaminaCost = 3,
+            TargetEffects = Entries(("burning", 2, 2), ("burn_wound", 2, 2)),
+            Description = "3–5 урона, «Горение» ×2 и «Ожог» ×2.",
+        },
+        new ActionData
+        {
+            ActionId = "boss_heartbeat",
+            ActionName = "Пульс Сердца",
+            Category = ActionCategory.EnemyOnly,
+            MinMentalDamage = 4,
+            MaxMentalDamage = 7,
+            StaminaCost = 2,
+            Description = "4–7 ментального урона.",
+        },
+        new ActionData
+        {
+            ActionId = "boss_rage",
+            ActionName = "Ярость Башни",
+            Category = ActionCategory.EnemyOnly,
+            StaminaCost = 0,
+            StaminaRestore = 2,
+            SelfEffects = Entries(("anger", 1, 1)),
+            Description = "Восстанавливает стамину и впадает в «Гнев».",
         },
     };
 
