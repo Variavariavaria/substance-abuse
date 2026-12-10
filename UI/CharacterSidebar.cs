@@ -122,11 +122,21 @@ public partial class CharacterSidebar : PanelContainer
 
     private static void ApplyTabStyle(Button button)
     {
-        button.AddThemeStyleboxOverride("normal", UiStyle.TabStyle(UiStyle.InactiveTabBackground));
-        button.AddThemeStyleboxOverride("hover", UiStyle.TabStyle(UiStyle.ActiveTabBackground));
-        button.AddThemeStyleboxOverride("pressed", UiStyle.TabStyle(UiStyle.ActiveTabBackground));
+        StyleBoxFlat normal = UiStyle.CreateCardStyle(UiStyle.InactiveTabBackground, UiStyle.BorderSubtle, 6, 4, 3);
+        StyleBoxFlat hover = UiStyle.CreateCardStyle(UiStyle.CardBackgroundHover, UiStyle.BorderSubtle, 6, 4, 3);
+
+        // Активная вкладка: акцентная золотая рамка и светлый текст.
+        StyleBoxFlat pressed = UiStyle.CreateCardStyle(UiStyle.ActiveTabBackground, UiStyle.BorderAccent, 6, 4, 3);
+        StyleBoxFlat focus = UiStyle.CreateCardStyle(new Color(0, 0, 0, 0), UiStyle.BorderAccent, 6, 4, 3);
+
+        button.AddThemeStyleboxOverride("normal", normal);
+        button.AddThemeStyleboxOverride("hover", hover);
+        button.AddThemeStyleboxOverride("pressed", pressed);
+        button.AddThemeStyleboxOverride("hover_pressed", pressed);
+        button.AddThemeStyleboxOverride("focus", focus);
         button.AddThemeColorOverride("font_color", UiStyle.InactiveTabText);
         button.AddThemeColorOverride("font_hover_color", UiStyle.ActiveTabText);
-        button.AddThemeColorOverride("font_pressed_color", UiStyle.ActiveTabText);
+        button.AddThemeColorOverride("font_pressed_color", UiStyle.BorderAccent);
+        button.AddThemeColorOverride("font_hover_pressed_color", UiStyle.BorderAccent);
     }
 }

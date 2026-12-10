@@ -16,6 +16,8 @@ public partial class NotebookPage : Control
     private Button _next = null!;
     private Label _counter = null!;
     private TextEdit _textEdit = null!;
+    private PanelContainer _playerCard = null!;
+    private PanelContainer _noteCard = null!;
     private ScrollContainer _noteScroll = null!;
     private Label _noteTitle = null!;
     private Label _noteBody = null!;
@@ -33,11 +35,16 @@ public partial class NotebookPage : Control
         AddChild(root);
         root.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
+        var navCard = new PanelContainer();
+        navCard.AddThemeStyleboxOverride("panel", UiStyle.CreateCardStyle(UiStyle.CardBackground, UiStyle.BorderSubtle, 6, 4));
+        root.AddChild(navCard);
+
         var nav = new HBoxContainer();
         nav.AddThemeConstantOverride("separation", UiStyle.RowSpacing);
-        root.AddChild(nav);
+        navCard.AddChild(nav);
 
         _previous = new Button { Text = UiStyle.Text.PreviousPage };
+        UiStyle.ApplyButtonTheme(_previous);
         _previous.Pressed += () => ShowPage(_pageIndex - 1);
         nav.AddChild(_previous);
 
@@ -48,6 +55,7 @@ public partial class NotebookPage : Control
         nav.AddChild(_counter);
 
         _next = new Button { Text = UiStyle.Text.NextPage };
+        UiStyle.ApplyButtonTheme(_next);
         _next.Pressed += () => ShowPage(_pageIndex + 1);
         nav.AddChild(_next);
 
@@ -105,22 +113,33 @@ public partial class NotebookPage : Control
 
     private TextEdit BuildPlayerPage(Control parent)
     {
+        var card = new PanelContainer();
+        card.AddThemeStyleboxOverride("panel", UiStyle.CreateCardStyle(UiStyle.JournalBackground, UiStyle.BorderSubtle, 6, 6));
+        parent.AddChild(card);
+        card.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
         var edit = new TextEdit
         {
             PlaceholderText = UiStyle.Text.NotebookPlaceholder,
             WrapMode = TextEdit.LineWrappingMode.Boundary,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
+            ScrollFitContentHeight = false,
         };
         edit.AddThemeFontSizeOverride("font_size", UiStyle.FontSize);
         edit.TextChanged += OnTextChanged;
-        parent.AddChild(edit);
-        edit.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        card.AddChild(edit);
+        _playerCard = card;
         return edit;
     }
 
     private ScrollContainer BuildNotePage(Control parent)
     {
+        var card = new PanelContainer();
+        card.AddThemeStyleboxOverride("panel", UiStyle.CreateCardStyle(UiStyle.JournalBackground, UiStyle.BorderSubtle, 6, 6));
+        parent.AddChild(card);
+        card.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
         var scroll = new ScrollContainer
         {
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
@@ -128,8 +147,7 @@ public partial class NotebookPage : Control
             SizeFlagsVertical = SizeFlags.ExpandFill,
             Visible = false,
         };
-        parent.AddChild(scroll);
-        scroll.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        card.AddChild(scroll);
 
         var content = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         content.AddThemeConstantOverride("separation", UiStyle.RowSpacing);
@@ -145,6 +163,7 @@ public partial class NotebookPage : Control
         _noteBody.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         content.AddChild(_noteBody);
 
+        _noteCard = card;
         return scroll;
     }
 
@@ -156,7 +175,9 @@ public partial class NotebookPage : Control
 
         bool playerPage = _pageIndex == 0;
         _textEdit.Visible = playerPage;
+        _playerCard.Visible = playerPage;
         _noteScroll.Visible = !playerPage;
+        _noteCard.Visible = !playerPage;
 
         if (playerPage)
             LoadPlayerText();

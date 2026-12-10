@@ -33,7 +33,7 @@ public partial class FloorView : HBoxContainer
 			return;
 		}
 
-		foreach (Node child in GetChildren())
+		foreach (Godot.Node child in GetChildren())
 		{
 			RemoveChild(child);
 			child.QueueFree();

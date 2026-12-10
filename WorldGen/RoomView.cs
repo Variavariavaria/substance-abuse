@@ -1,6 +1,7 @@
 #nullable enable
 using Godot;
 using SubstanceAbuse.Combat.Data;
+using SubstanceAbuse.UI;
 
 namespace SubstanceAbuse.WorldGen;
 
@@ -15,16 +16,28 @@ public partial class RoomView : PanelContainer
 	public string RoomId { get; private set; } = "";
 	public EnemyData? Enemy { get; private set; }
 	public bool HasEnemy => Enemy != null;
+	public bool IsPlayerCurrent { get; private set; }
 
 	private Label? _label;
-	private string _baseText = "";
+	private Label? _enemyLabel;
 
 	public override void _Ready()
 	{
-		_label = GetNode<Label>("TextureRect/Label");
+		_label = GetNodeOrNull<Label>("TextureRect/Label");
+		if (_label != null)
+		{
+			_label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+			_label.ClipText = true;
+			_label.HorizontalAlignment = HorizontalAlignment.Center;
+			_label.VerticalAlignment = VerticalAlignment.Center;
+			_label.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+		}
+
+		CreateEnemyLabel();
 
 		// ВАЖНО: Разрешаем узлу ловить клики мыши
 		MouseFilter = MouseFilterEnum.Stop;
+		ApplyVisualState();
 	}
 
 	public void Setup(string roomId, int floorNumber, int roomIndex)
@@ -32,6 +45,9 @@ public partial class RoomView : PanelContainer
 		RoomId = roomId;
 		FloorNumber = floorNumber;
 		RoomIndex = roomIndex;
+
+		// Технический ID полезен в тултипе при отладке генерации.
+		TooltipText = $"{RoomId}\nЭтаж {FloorNumber}, комната {RoomIndex}";
 
 		// Если это пустая заглушка — делаем невидимой и НЕкликабельной
 		if (RoomId == "Empty")
@@ -41,12 +57,8 @@ public partial class RoomView : PanelContainer
 			return;
 		}
 
-		_baseText = roomId == "Stairwell" || roomId == "Systems_Stairs" ||
-		            roomId == "PlayerBase_Center" || roomId.Contains("Boss")
-			? $"[{floorNumber}]\n{roomId}"
-			: roomId;
-
 		ApplyLabel();
+		ApplyVisualState();
 	}
 
 	/// <summary>Показывает или убирает противника в комнате.</summary>
@@ -54,15 +66,100 @@ public partial class RoomView : PanelContainer
 	{
 		Enemy = enemy;
 		ApplyLabel();
-		SelfModulate = enemy != null ? new Color(1f, 0.65f, 0.65f) : Colors.White;
+		ApplyVisualState();
+	}
+
+	/// <summary>Подсветка комнаты, в которой сейчас стоит игрок.</summary>
+	public void SetPlayerCurrent(bool isCurrent)
+	{
+		if (IsPlayerCurrent == isCurrent) return;
+		IsPlayerCurrent = isCurrent;
+		ApplyVisualState();
+	}
+
+	public bool IsBase => RoomId == "PlayerBase_Center";
+	public bool IsStairs => RoomId is "Stairwell" or "Systems_Stairs";
+	public bool IsBoss => RoomId is "Boss_Mid" or "Boss_Final";
+
+	private void CreateEnemyLabel()
+	{
+		var texture = GetNodeOrNull<Control>("TextureRect");
+		if (texture == null) return;
+
+		_enemyLabel = new Label
+		{
+			AutowrapMode = TextServer.AutowrapMode.WordSmart,
+			ClipText = true,
+			HorizontalAlignment = HorizontalAlignment.Center,
+			VerticalAlignment = VerticalAlignment.Bottom,
+			TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+			MouseFilter = MouseFilterEnum.Ignore,
+		};
+		_enemyLabel.AddThemeFontSizeOverride("font_size", 12);
+		_enemyLabel.AddThemeColorOverride("font_color", UiStyle.DebuffText);
+		_enemyLabel.SetAnchorsPreset(LayoutPreset.BottomWide);
+		_enemyLabel.OffsetLeft = 4;
+		_enemyLabel.OffsetRight = -4;
+		_enemyLabel.OffsetTop = -34;
+		_enemyLabel.OffsetBottom = -4;
+		texture.AddChild(_enemyLabel);
 	}
 
 	private void ApplyLabel()
 	{
 		if (_label == null) return;
-		_label.Text = Enemy == null
-			? _baseText
-			: $"{_baseText}\n[ВРАГ: {Enemy.EnemyName}]";
+
+		string displayName = UiStyle.GetRoomDisplayName(RoomId);
+		_label.Text = IsStairs ? $"⇅\n{displayName}" : displayName;
+		_label.AddThemeColorOverride("font_color", IsBase ? UiStyle.Accent : Colors.White);
+
+		if (_enemyLabel != null)
+			_enemyLabel.Text = Enemy == null ? "" : $"☠ {Enemy.EnemyName}";
+	}
+
+	private void ApplyVisualState()
+	{
+		if (RoomId == "Empty") return;
+
+		Color border = UiStyle.BorderSubtle;
+		Color tint = Colors.White;
+
+		if (IsBase)
+		{
+			border = UiStyle.RoomBaseBorder;
+			tint = new Color(0.85f, 1f, 0.9f);
+		}
+		else if (IsStairs)
+		{
+			border = UiStyle.BorderSubtle;
+			tint = new Color(0.72f, 0.8f, 0.92f);
+		}
+		else if (IsBoss)
+		{
+			border = UiStyle.RoomBossBorder;
+			tint = new Color(0.95f, 0.8f, 0.95f);
+		}
+
+		if (HasEnemy)
+		{
+			border = UiStyle.BorderDanger;
+			tint = new Color(1f, 0.82f, 0.82f);
+		}
+
+		int borderWidth = 1;
+		if (IsPlayerCurrent)
+		{
+			border = UiStyle.BorderAccent;
+			borderWidth = 2;
+		}
+
+		StyleBoxFlat style = UiStyle.CreateCardStyle(
+			IsStairs ? UiStyle.RoomStairBackground : UiStyle.RoomNormalBackground,
+			border, 2, 2, 4);
+		style.SetBorderWidthAll(borderWidth);
+
+		AddThemeStyleboxOverride("panel", style);
+		SelfModulate = tint;
 	}
 
 	// Ловим клики мышью
