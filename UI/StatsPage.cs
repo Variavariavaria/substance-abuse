@@ -1,4 +1,5 @@
 #nullable enable
+using System;
 using Godot;
 using SubstanceAbuse.Characters;
 using SubstanceAbuse.Combat.Data;
