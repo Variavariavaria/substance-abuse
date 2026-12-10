@@ -351,6 +351,10 @@ public partial class GameScreen : Control
 
 			GameLog.Info("Игрок прибыл в пункт назначения.");
 		}
+		catch (Exception ex)
+		{
+			GameLog.Error(ex);
+		}
 		finally
 		{
 			_isMoving = false;
