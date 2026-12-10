@@ -1,0 +1,29 @@
+[gd_scene format=3 uid="uid://jucviemrw8i7"]
+
+[ext_resource type="Script" uid="uid://chnd3ejlt730" path="res://WorldGen/RoomView.cs" id="1_i8txp"]
+[ext_resource type="Texture2D" uid="uid://bd4s24byqhmjl" path="res://WorldGen/Assets/room_bg.png" id="2_yg338"]
+
+[node name="RoomView" type="PanelContainer" unique_id=1884252737]
+custom_minimum_size = Vector2(160, 100)
+offset_right = 40.0
+offset_bottom = 40.0
+script = ExtResource("1_i8txp")
+
+[node name="TextureRect" type="TextureRect" parent="." unique_id=1190410341]
+layout_mode = 2
+texture = ExtResource("2_yg338")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Label" type="Label" parent="TextureRect" unique_id=1813227275]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(1, 1, 0, 1)
+theme_override_font_sizes/font_size = 14
+text = "Room_ID"
+horizontal_alignment = 1
+vertical_alignment = 1
