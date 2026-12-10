@@ -1,6 +1,8 @@
 #nullable enable
 using System.Collections.Generic;
+using System.Linq;
 using SubstanceAbuse.Common;
+using SubstanceAbuse.Combat.Data;
 using SubstanceAbuse.GameCore;
 
 namespace SubstanceAbuse.WorldGen;
@@ -99,9 +101,24 @@ public static class WorldGenerator
                 }
             }
 
+            // 4. Спавн противников в обычных комнатах (40%)
+            if (i != 100 && i != 99)
+            {
+                for (int roomIndex = 0; roomIndex < floor.Rooms.Count; roomIndex++)
+                {
+                    string roomId = floor.Rooms[roomIndex];
+                    if (roomId == "Empty" || roomId.Contains("Stair") || roomId.Contains("Boss"))
+                        continue;
+
+                    if (rng.Range(1, 100) <= 40)
+                        floor.RoomEnemies[roomIndex] = CombatCatalog.CreateTestEnemy();
+                }
+            }
+
             floors.Add(floor);
         }
 
+        GameLog.Info($"Спавн противников: {floors.Sum(f => f.RoomEnemies.Count)} комнат с врагами");
         return floors;
     }
 

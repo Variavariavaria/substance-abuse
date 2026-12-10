@@ -1,5 +1,6 @@
 #nullable enable
 using Godot;
+using SubstanceAbuse.Combat.Data;
 using SubstanceAbuse.Common;
 using System.Collections.Generic;
 
@@ -32,7 +33,7 @@ public partial class FloorView : HBoxContainer
 			return;
 		}
 
-		foreach (Node child in GetChildren())
+		foreach (Godot.Node child in GetChildren())
 		{
 			RemoveChild(child);
 			child.QueueFree();
@@ -53,6 +54,9 @@ public partial class FloorView : HBoxContainer
 
 			// Передаем имя, номер этажа и ИНДЕКС (0, 1, 2...)
 			roomInstance.Setup(roomName, data.FloorNumber, roomIndex);
+
+			if (data.RoomEnemies.TryGetValue(roomIndex, out EnemyData? enemy))
+				roomInstance.SetEnemy(enemy);
 
 			RoomViews.Add(roomInstance);
 			roomIndex++; // Увеличиваем индекс для следующей комнаты

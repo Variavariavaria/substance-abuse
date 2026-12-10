@@ -24,14 +24,14 @@ public partial class EquipmentSlotView : PanelContainer
 
     public override void _Ready()
     {
-        AddThemeStyleboxOverride("panel", UiStyle.Box(UiStyle.SlotBackground, 4));
+        AddThemeStyleboxOverride("panel", UiStyle.CreateCardStyle(UiStyle.CardBackground, UiStyle.BorderSubtle, 5, 3));
 
         _header.AddThemeColorOverride("font_color", UiStyle.MutedText);
-        _header.AddThemeFontSizeOverride("font_size", UiStyle.FontSize);
-        _root.AddThemeConstantOverride("separation", 2);
+        _header.AddThemeFontSizeOverride("font_size", UiStyle.FontSize - 4);
+        _root.AddThemeConstantOverride("separation", 0);
         _root.AddChild(_header);
 
-        _row.AddThemeConstantOverride("separation", UiStyle.RowSpacing);
+        _row.AddThemeConstantOverride("separation", 4);
         _row.AddChild(_iconHolder);
 
         _name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -40,10 +40,11 @@ public partial class EquipmentSlotView : PanelContainer
         _row.AddChild(_name);
 
         _details.AddThemeColorOverride("font_color", UiStyle.MutedText);
-        _details.AddThemeFontSizeOverride("font_size", UiStyle.FontSize - 2);
+        _details.AddThemeFontSizeOverride("font_size", UiStyle.FontSize - 4);
         _row.AddChild(_details);
 
         _unequip.Text = UiStyle.Text.Unequip;
+        UiStyle.ApplyCompactButtonTheme(_unequip);
         _unequip.Pressed += OnUnequipPressed;
         _row.AddChild(_unequip);
 
@@ -97,7 +98,7 @@ public partial class EquipmentSlotView : PanelContainer
             child.QueueFree();
         }
 
-        _iconHolder.AddChild(UiStyle.CreateItemIcon(_item));
+        _iconHolder.AddChild(UiStyle.CreateItemIcon(_item, 20));
 
         if (_item == null)
         {

@@ -6,6 +6,7 @@ public enum GameState
     GameStarting,
     GameRunning,
     GameEnding,
+    Combat,
     SettingsScreen,
     SaveGame,
     LoadGame

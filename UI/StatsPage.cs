@@ -1,10 +1,12 @@
 #nullable enable
+using System;
 using Godot;
 using SubstanceAbuse.Characters;
+using SubstanceAbuse.Combat.Data;
 
 namespace SubstanceAbuse.UI;
 
-/// <summary>Вкладка «Персонаж»: аватар, полосы, сводка, параметры, экипировка, эффекты.</summary>
+/// <summary>Вкладка «Персонаж»: аватар, полосы, сводка, параметры, экипировка, эффекты, действия.</summary>
 public partial class StatsPage : Control
 {
 	private PlayerData? _player;
@@ -25,6 +27,8 @@ public partial class StatsPage : Control
 	private readonly Button[] _skillButtons = new Button[4];
 	private EquipmentSlotView _weaponSlot = null!;
 	private EquipmentSlotView _armorSlot = null!;
+	private HFlowContainer _effectsList = null!;
+	private HFlowContainer _actionsList = null!;
 
 	public override void _Ready()
 	{
@@ -39,69 +43,73 @@ public partial class StatsPage : Control
 		AddChild(scroll);
 		scroll.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
-		var content = new VBoxContainer
-		{
-			SizeFlagsHorizontal = SizeFlags.ExpandFill,
-		};
+		var content = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
 		content.AddThemeConstantOverride("separation", UiStyle.RowSpacing);
 		scroll.AddChild(content);
 
-		content.AddChild(Header(UiStyle.Text.Character));
-
 		var avatarRow = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-		avatarRow.AddThemeConstantOverride("separation", UiStyle.RowSpacing);
+		avatarRow.AddThemeConstantOverride("separation", 6);
 		content.AddChild(avatarRow);
 
 		var avatar = new PanelContainer
 		{
 			CustomMinimumSize = new Vector2(UiStyle.AvatarSize, UiStyle.AvatarSize),
 		};
-		avatar.AddThemeStyleboxOverride("panel", UiStyle.Box(UiStyle.AvatarBackground));
+		avatar.AddThemeStyleboxOverride("panel", UiStyle.CreateCardStyle(UiStyle.AvatarBackground));
 		avatarRow.AddChild(avatar);
-		avatar.AddChild(new Label
-		{
-			Text = UiStyle.Text.Avatar,
-			HorizontalAlignment = HorizontalAlignment.Center,
-			VerticalAlignment = VerticalAlignment.Center,
-		});
+		var avatarLabel = Body(UiStyle.Text.Avatar);
+		avatarLabel.HorizontalAlignment = HorizontalAlignment.Center;
+		avatarLabel.VerticalAlignment = VerticalAlignment.Center;
+		avatarLabel.AddThemeColorOverride("font_color", UiStyle.MutedText);
+		avatar.AddChild(avatarLabel);
 
 		var bars = new VBoxContainer
 		{
 			SizeFlagsHorizontal = SizeFlags.ExpandFill,
 			SizeFlagsVertical = SizeFlags.ExpandFill,
 		};
-		bars.AddThemeConstantOverride("separation", 4);
+		bars.AddThemeConstantOverride("separation", 2);
 		avatarRow.AddChild(bars);
 
 		AddBar(bars, UiStyle.Text.Health, UiStyle.HealthColor, out _healthBar, out _healthValue);
 		AddBar(bars, UiStyle.Text.Stamina, UiStyle.StaminaColor, out _staminaBar, out _staminaValue);
 		AddBar(bars, UiStyle.Text.Sanity, UiStyle.SanityColor, out _sanityBar, out _sanityValue);
 
-		_level = Body(UiStyle.Text.LevelValue(1));
-		content.AddChild(_level);
+		var summaryTop = new GridContainer { Columns = 2, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+		summaryTop.AddThemeConstantOverride("h_separation", 8);
+		content.AddChild(summaryTop);
 
-		_xp = Body(UiStyle.Text.ExperienceValue(0, 10));
-		content.AddChild(_xp);
+		_level = Summary(UiStyle.Text.LevelValue(1));
+		summaryTop.AddChild(_level);
 
-		_xpBar = new ProgressBar { ShowPercentage = false, CustomMinimumSize = new Vector2(0, 8) };
+		_xp = Summary(UiStyle.Text.ExperienceValue(0, 10));
+		_xp.HorizontalAlignment = HorizontalAlignment.Right;
+		summaryTop.AddChild(_xp);
+
+		_xpBar = new ProgressBar { ShowPercentage = false, CustomMinimumSize = new Vector2(0, 6) };
 		UiStyle.StyleBar(_xpBar, UiStyle.Accent);
-		_xpBar.AddThemeStyleboxOverride("background", UiStyle.Box(UiStyle.BarBackground));
 		content.AddChild(_xpBar);
 
-		_points = Body(UiStyle.Text.UpgradePointsValue(0));
-		content.AddChild(_points);
+		var summaryBottom = new GridContainer { Columns = 2, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+		summaryBottom.AddThemeConstantOverride("h_separation", 8);
+		content.AddChild(summaryBottom);
 
-		_damage = Body(UiStyle.Text.DamageModValue(1.0));
-		content.AddChild(_damage);
+		_points = Summary(UiStyle.Text.UpgradePointsValue(0));
+		summaryBottom.AddChild(_points);
 
-		content.AddChild(Header(UiStyle.Text.Parameters));
-		content.AddChild(BuildSkillGrid());
+		_damage = Summary(UiStyle.Text.DamageModValue(1.0));
+		_damage.HorizontalAlignment = HorizontalAlignment.Right;
+		summaryBottom.AddChild(_damage);
 
-		content.AddChild(Header(UiStyle.Text.Equipment));
-		var equipment = new VBoxContainer();
-		equipment.AddThemeConstantOverride("separation", 4);
-		equipment.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-		content.AddChild(equipment);
+		content.AddChild(UiStyle.SectionHeader(UiStyle.Text.Parameters));
+		var skills = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+		skills.AddChild(BuildSkillGrid());
+		content.AddChild(Card(skills));
+
+		content.AddChild(UiStyle.SectionHeader(UiStyle.Text.Equipment));
+		var equipment = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+		equipment.AddThemeConstantOverride("separation", 2);
+		content.AddChild(Card(equipment));
 
 		_weaponSlot = new EquipmentSlotView();
 		_weaponSlot.Configure(UiStyle.Text.EquippedWeapon, false);
@@ -111,14 +119,19 @@ public partial class StatsPage : Control
 		_armorSlot.Configure(UiStyle.Text.EquippedArmor, false);
 		equipment.AddChild(_armorSlot);
 
-		content.AddChild(Header(UiStyle.Text.Effects));
-		var effects = new VBoxContainer();
-		effects.AddThemeConstantOverride("separation", 2);
-		effects.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-		var noEffects = Body(UiStyle.Text.NoEffects);
-		noEffects.AddThemeColorOverride("font_color", UiStyle.MutedText);
-		effects.AddChild(noEffects);
-		content.AddChild(effects);
+		content.AddChild(UiStyle.SectionHeader(UiStyle.Text.Effects));
+		_effectsList = new HFlowContainer();
+		_effectsList.AddThemeConstantOverride("h_separation", 4);
+		_effectsList.AddThemeConstantOverride("v_separation", 4);
+		_effectsList.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+		content.AddChild(Card(_effectsList));
+
+		content.AddChild(UiStyle.SectionHeader(UiStyle.Text.CombatActions));
+		_actionsList = new HFlowContainer();
+		_actionsList.AddThemeConstantOverride("h_separation", 4);
+		_actionsList.AddThemeConstantOverride("v_separation", 4);
+		_actionsList.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+		content.AddChild(Card(_actionsList));
 
 		_built = true;
 		Refresh();
@@ -136,6 +149,8 @@ public partial class StatsPage : Control
 		_player = player;
 		_player.StatsChanged += Refresh;
 		_player.EquipmentChanged += Refresh;
+		_player.EffectsChanged += Refresh;
+		_player.ActionsChanged += Refresh;
 		Refresh();
 	}
 
@@ -154,8 +169,8 @@ public partial class StatsPage : Control
 			player.UpgradePoints > 0 ? UiStyle.Accent : UiStyle.TextColor);
 		_damage.Text = UiStyle.Text.DamageModValue(player.DamageMod);
 
-		UpdateBar(_healthBar, _healthValue, player.HealthPointsCurrent, player.HealthPointsMax);
-		UpdateBar(_staminaBar, _staminaValue, player.StaminaCurrent, player.StaminaMax);
+		UpdateBar(_healthBar, _healthValue, player.HealthPointsCurrent, player.EffectiveHealthMax);
+		UpdateBar(_staminaBar, _staminaValue, player.StaminaCurrent, player.EffectiveStaminaMax);
 		UpdateBar(_sanityBar, _sanityValue, player.SanityPointsCurrent, player.SanityPointsMax);
 
 		for (int i = 0; i < _skillButtons.Length; i++)
@@ -168,6 +183,8 @@ public partial class StatsPage : Control
 
 		_weaponSlot.SetItem(player.Weapon);
 		_armorSlot.SetItem(player.Armor);
+		RefreshEffects();
+		RefreshActions();
 	}
 
 	public override void _ExitTree() => Unsubscribe();
@@ -177,21 +194,88 @@ public partial class StatsPage : Control
 		if (_player == null) return;
 		_player.StatsChanged -= Refresh;
 		_player.EquipmentChanged -= Refresh;
+		_player.EffectsChanged -= Refresh;
+		_player.ActionsChanged -= Refresh;
 		_player = null;
 	}
 
 	private static void UpdateBar(ProgressBar bar, Label value, int current, int max)
 	{
-		bar.MaxValue = max;
+		// MaxValue = 0 недопустим для ProgressBar: при нулевом максимуме показываем пустую полосу.
+		bar.MaxValue = Math.Max(1, max);
 		bar.Value = current;
 		value.Text = UiStyle.Text.Fraction(current, max);
+	}
+
+	private void RefreshEffects()
+	{
+		ClearChildren(_effectsList);
+
+		if (_player == null || _player.ActiveEffects.Count == 0)
+		{
+			_effectsList.AddChild(Body(UiStyle.Text.NoEffects));
+			return;
+		}
+
+		foreach (ActiveEffect effect in _player.ActiveEffects)
+		{
+			(Color bg, Color fg) = EffectColors(effect.Data.Type);
+			string text = effect.Data.EffectName;
+			if (effect.Data.Type is not (EffectType.KnockedDown or EffectType.Fleeing))
+				text += $" ×{effect.Stacks}";
+
+			_effectsList.AddChild(UiStyle.CreateEffectBadge(text, effect.Data.Description, bg, fg));
+		}
+	}
+
+	private void RefreshActions()
+	{
+		ClearChildren(_actionsList);
+
+		if (_player == null || _player.LearnedActions.Count == 0)
+		{
+			_actionsList.AddChild(Body(UiStyle.Text.NoCombatActions));
+			return;
+		}
+
+		foreach (ActionData action in _player.LearnedActions)
+		{
+			string tooltip = $"{action.ActionName} {UiStyle.Text.ActionCost(action.StaminaCost)}\n" +
+			                 $"{CombatCatalog.DescribeActionEffect(action)}\n{action.Description}";
+			_actionsList.AddChild(UiStyle.CreateEffectBadge(
+				action.ActionName, tooltip, UiStyle.CardBackgroundHover, UiStyle.TextColor));
+		}
+	}
+
+	private static (Color Background, Color Text) EffectColors(EffectType type) => type switch
+	{
+		EffectType.Anger or EffectType.Overconfidence =>
+			(UiStyle.BuffBackground, UiStyle.BuffText),
+		_ => (UiStyle.DebuffBackground, UiStyle.DebuffText),
+	};
+
+	private static void ClearChildren(Godot.Node parent)
+	{
+		foreach (Godot.Node child in parent.GetChildren())
+		{
+			parent.RemoveChild(child);
+			child.QueueFree();
+		}
+	}
+
+	private static PanelContainer Card(Control inner)
+	{
+		var card = new PanelContainer();
+		card.AddThemeStyleboxOverride("panel", UiStyle.CreateCardStyle(UiStyle.CardBackground));
+		card.AddChild(inner);
+		return card;
 	}
 
 	private GridContainer BuildSkillGrid()
 	{
 		var grid = new GridContainer { Columns = 3, SizeFlagsHorizontal = SizeFlags.ExpandFill };
-		grid.AddThemeConstantOverride("h_separation", UiStyle.RowSpacing);
-		grid.AddThemeConstantOverride("v_separation", 4);
+		grid.AddThemeConstantOverride("h_separation", 6);
+		grid.AddThemeConstantOverride("v_separation", 2);
 
 		for (int i = 0; i < _skillButtons.Length; i++)
 		{
@@ -203,15 +287,16 @@ public partial class StatsPage : Control
 
 			_skillLevels[i] = Body("0");
 			_skillLevels[i].HorizontalAlignment = HorizontalAlignment.Center;
-			_skillLevels[i].CustomMinimumSize = new Vector2(24, 0);
+			_skillLevels[i].CustomMinimumSize = new Vector2(20, 0);
 			grid.AddChild(_skillLevels[i]);
 
 			_skillButtons[i] = new Button
 			{
 				Text = "+",
-				CustomMinimumSize = new Vector2(32, 0),
+				CustomMinimumSize = new Vector2(26, 0),
 				TooltipText = SkillTooltip(i),
 			};
+			UiStyle.ApplyCompactButtonTheme(_skillButtons[i]);
 			_skillButtons[i].Pressed += () => UpgradeSkill(index);
 			grid.AddChild(_skillButtons[i]);
 		}
@@ -264,28 +349,22 @@ public partial class StatsPage : Control
 
 	private static Label Body(string text) => UiStyle.Body(text);
 
+	private static Label Summary(string text)
+	{
+		var label = UiStyle.Body(text);
+		label.AddThemeFontSizeOverride("font_size", UiStyle.FontSize - 2);
+		return label;
+	}
+
 	private static void AddBar(VBoxContainer parent, string title, Color color,
 		out ProgressBar bar, out Label value)
 	{
-		var caption = Body(title);
-		parent.AddChild(caption);
-
-		var holder = new Control
-		{
-			CustomMinimumSize = new Vector2(0, 18),
-			SizeFlagsHorizontal = SizeFlags.ExpandFill,
-		};
+		(Control holder, ProgressBar createdBar, Label createdValue) = UiStyle.CreateStatBar(color, 16);
+		holder.TooltipText = title;
 		parent.AddChild(holder);
+		createdValue.AddThemeFontSizeOverride("font_size", 12);
 
-		bar = new ProgressBar { ShowPercentage = false };
-		UiStyle.StyleBar(bar, color);
-		holder.AddChild(bar);
-		bar.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-
-		value = Body("0/0");
-		value.HorizontalAlignment = HorizontalAlignment.Center;
-		value.VerticalAlignment = VerticalAlignment.Center;
-		holder.AddChild(value);
-		value.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+		bar = createdBar;
+		value = createdValue;
 	}
 }

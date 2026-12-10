@@ -119,28 +119,48 @@ public partial class InventoryPage : Control
 
     private Control CreateRow(ItemData item)
     {
+        var card = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        card.AddThemeStyleboxOverride("panel", UiStyle.CreateCardStyle(UiStyle.CardBackground, UiStyle.BorderSubtle, 6, 6));
+        card.TooltipText = $"{item.ItemName}\nID: {item.ItemID}\nРедкость: {item.Rarity}";
+
         var row = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         row.AddThemeConstantOverride("separation", UiStyle.RowSpacing);
-        row.TooltipText = $"{item.ItemName}\nID: {item.ItemID}\nРедкость: {item.Rarity}";
+        card.AddChild(row);
 
         row.AddChild(UiStyle.CreateItemIcon(item));
 
+        var texts = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        texts.AddThemeConstantOverride("separation", 0);
+        row.AddChild(texts);
+
         var name = UiStyle.Body(item.ItemName);
-        name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         name.ClipText = true;
         name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         name.AddThemeColorOverride("font_color", UiStyle.RarityColor(item.Rarity));
-        row.AddChild(name);
+        texts.AddChild(name);
+
+        var details = UiStyle.Small(ItemDetails(item), UiStyle.MutedText);
+        details.ClipText = true;
+        details.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        texts.AddChild(details);
 
         if (item is WeaponData or ArmorData)
         {
             var equip = new Button { Text = UiStyle.Text.Equip };
+            UiStyle.ApplyButtonTheme(equip);
             equip.Pressed += () => Equip(item);
             row.AddChild(equip);
         }
 
-        return row;
+        return card;
     }
+
+    private static string ItemDetails(ItemData item) => item switch
+    {
+        WeaponData weapon => UiStyle.Text.WeaponDamage(weapon),
+        ArmorData armor => UiStyle.Text.ArmorDefence(armor),
+        _ => UiStyle.Text.Rarity(item.Rarity),
+    };
 
     private void Equip(ItemData item)
     {
