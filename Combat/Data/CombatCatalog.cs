@@ -43,6 +43,70 @@ public static class CombatCatalog
         };
     }
 
+    /// <summary>Название категории действия для подсказок UI.</summary>
+    public static string CategoryName(ActionCategory category) => category switch
+    {
+        ActionCategory.Basic => "Базовое",
+        ActionCategory.Dedication => "Самоотдача",
+        ActionCategory.Aspiration => "Стремление",
+        ActionCategory.Negotiation => "Преодоление",
+        ActionCategory.Reservation => "Спокойствие",
+        ActionCategory.Special => "Особое",
+        _ => "Противник",
+    };
+
+    /// <summary>Короткая вторая строка кнопки действия: урон/эффекты/восстановление.</summary>
+    public static string DescribeActionEffect(ActionData action)
+    {
+        var parts = new List<string>();
+
+        if (action.MaxPhysicalDamage > 0)
+        {
+            string damage = $"Урон {action.MinPhysicalDamage}–{action.MaxPhysicalDamage}";
+            if (action.ScalesWithWeapon) damage += " + оружие";
+            parts.Add(damage);
+        }
+
+        if (action.MaxMentalDamage > 0)
+            parts.Add($"Менталка {action.MinMentalDamage}–{action.MaxMentalDamage}");
+
+        foreach (ActionEffectEntry entry in action.TargetEffects)
+        {
+            if (entry.Effect == null) continue;
+            parts.Add(entry.MinStacks == entry.MaxStacks
+                ? $"{entry.Effect.EffectName} врагу"
+                : $"{entry.MinStacks}–{entry.MaxStacks} «{entry.Effect.EffectName}» врагу");
+        }
+
+        foreach (ActionEffectEntry entry in action.SelfEffects)
+        {
+            if (entry.Effect == null) continue;
+            parts.Add($"«{entry.Effect.EffectName}» себе");
+        }
+
+        if (action.StaminaRestore > 0) parts.Add($"+{action.StaminaRestore} стам.");
+        if (action.SelfHealPhysical > 0) parts.Add($"+{action.SelfHealPhysical} HP");
+        if (action.SelfHealMental > 0) parts.Add($"+{action.SelfHealMental} SP");
+
+        if (action.PhysicalSelfDamage > 0) parts.Add($"-{action.PhysicalSelfDamage} HP");
+        if (action.MentalSelfDamage > 0) parts.Add($"-{action.MentalSelfDamage} SP");
+
+        if (!string.IsNullOrEmpty(action.RemoveSelfEffectId))
+        {
+            EffectData effect = GetEffectSafe(action.RemoveSelfEffectId);
+            parts.Add($"Снять «{effect.EffectName}»");
+        }
+
+        if (parts.Count == 0) return "Без эффекта";
+        return string.Join(" • ", parts);
+    }
+
+    private static EffectData GetEffectSafe(string effectId)
+    {
+        EffectData? found = AllEffects.FirstOrDefault(e => e.EffectId == effectId);
+        return found ?? new EffectData { EffectId = effectId, EffectName = effectId };
+    }
+
     /// <summary>Короткое описание эффекта для UI-списков.</summary>
     public static string DescribeEffect(ActiveEffect effect)
     {

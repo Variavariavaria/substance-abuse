@@ -30,15 +30,20 @@ public partial class GameScreen : Control
 	private List<FloorView> _floorViews = new();
 	private (int floor, int index) _currentPlayerPos = (100, 0);
 	private bool _isMoving = false;
+	private RoomView? _highlightedRoom;
 
 	// --- Переменные для зума ---
 	private float _currentZoom = 1.0f;
 	private const float ZoomStep = 0.1f;
-	private const float MinZoom = 0.3f;
-	private const float MaxZoom = 2.0f;
+	private const float MinZoom = 0.4f;
+	private const float MaxZoom = 1.8f;
 	private ScrollContainer _scrollContainer = null!;
 	private Control _scrollWrapper = null!;
 	private bool _isDragging = false;
+
+	// --- Верхняя панель мира ---
+	private Label _locationLabel = null!;
+	private Label _zoomLabel = null!;
 
 	private CombatSession? _combatSession;
 	private CombatOverlay? _combatOverlay;
@@ -69,14 +74,24 @@ public partial class GameScreen : Control
 		};
 		columns.AddChild(_sidebar);
 
-		_scrollWrapper = new Control
+		var rightColumn = new VBoxContainer
 		{
 			SizeFlagsHorizontal = SizeFlags.ExpandFill,
 			SizeFlagsVertical = SizeFlags.ExpandFill,
 			SizeFlagsStretchRatio = 2,
-			ClipContents = true
 		};
-		columns.AddChild(_scrollWrapper);
+		rightColumn.AddThemeConstantOverride("separation", 0);
+		columns.AddChild(rightColumn);
+
+		rightColumn.AddChild(BuildWorldHeaderBar());
+
+		_scrollWrapper = new Control
+		{
+			SizeFlagsHorizontal = SizeFlags.ExpandFill,
+			SizeFlagsVertical = SizeFlags.ExpandFill,
+			ClipContents = true,
+		};
+		rightColumn.AddChild(_scrollWrapper);
 
 		var scroll = new ScrollContainer
 		{
@@ -94,7 +109,7 @@ public partial class GameScreen : Control
 		{
 			Name = "WorldWrapper",
 			SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
-			SizeFlagsVertical = SizeFlags.ShrinkBegin
+			SizeFlagsVertical = SizeFlags.ShrinkBegin,
 		};
 		scroll.AddChild(worldWrapper);
 
@@ -102,7 +117,7 @@ public partial class GameScreen : Control
 		{
 			Name = "WorldArea",
 			SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
-			SizeFlagsVertical = SizeFlags.ShrinkBegin
+			SizeFlagsVertical = SizeFlags.ShrinkBegin,
 		};
 		worldVBox.AddThemeConstantOverride("separation", 20);
 		worldWrapper.AddChild(worldVBox);
@@ -122,6 +137,7 @@ public partial class GameScreen : Control
 
 		GenerateAndShowWorld();
 		CallDeferred(nameof(LogProportions));
+		CallDeferred(nameof(CenterCameraOnPlayer));
 	}
 
 	public void BindPlayer(PlayerData player)
@@ -136,6 +152,56 @@ public partial class GameScreen : Control
 		{
 			GameLog.Error(ex);
 		}
+	}
+
+	private PanelContainer BuildWorldHeaderBar()
+	{
+		var panel = new PanelContainer { CustomMinimumSize = new Vector2(0, 40) };
+
+		var style = UiStyle.CreateCardStyle(UiStyle.HeaderBarBackground, UiStyle.BorderSubtle, 8, 4, 0);
+		style.BorderWidthLeft = 0;
+		style.BorderWidthTop = 0;
+		style.BorderWidthRight = 0;
+		style.BorderWidthBottom = 1;
+		panel.AddThemeStyleboxOverride("panel", style);
+
+		var row = new HBoxContainer();
+		row.AddThemeConstantOverride("separation", 8);
+		panel.AddChild(row);
+
+		_locationLabel = UiStyle.Body("Этаж 100 — База игрока");
+		_locationLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+		_locationLabel.VerticalAlignment = VerticalAlignment.Center;
+		_locationLabel.ClipText = true;
+		row.AddChild(_locationLabel);
+
+		var toPlayer = new Button { Text = UiStyle.Text.ToPlayer, TooltipText = "Центрировать карту на игроке" };
+		UiStyle.ApplyButtonTheme(toPlayer);
+		toPlayer.Pressed += CenterCameraOnPlayer;
+		row.AddChild(toPlayer);
+
+		var zoomOut = new Button { Text = "−", TooltipText = "Уменьшить масштаб" };
+		UiStyle.ApplyButtonTheme(zoomOut);
+		zoomOut.Pressed += () => ChangeZoom(-ZoomStep);
+		row.AddChild(zoomOut);
+
+		_zoomLabel = UiStyle.Body("100%");
+		_zoomLabel.CustomMinimumSize = new Vector2(52, 0);
+		_zoomLabel.HorizontalAlignment = HorizontalAlignment.Center;
+		_zoomLabel.VerticalAlignment = VerticalAlignment.Center;
+		row.AddChild(_zoomLabel);
+
+		var zoomIn = new Button { Text = "+", TooltipText = "Увеличить масштаб" };
+		UiStyle.ApplyButtonTheme(zoomIn);
+		zoomIn.Pressed += () => ChangeZoom(ZoomStep);
+		row.AddChild(zoomIn);
+
+		var menu = new Button { Text = UiStyle.Text.Menu, TooltipText = "Esc — в главное меню" };
+		UiStyle.ApplyButtonTheme(menu);
+		menu.Pressed += GoToMainMenu;
+		row.AddChild(menu);
+
+		return panel;
 	}
 
 	// Этот метод обновляет позицию маркера каждый кадр, чтобы он не отставал при зуме/скролле
@@ -198,6 +264,12 @@ public partial class GameScreen : Control
 
 	public override void _UnhandledInput(InputEvent @event)
 	{
+		if (@event.IsActionPressed("ui_cancel") && _combatSession == null)
+		{
+			HandleEscape();
+			return;
+		}
+
 #if DEBUG
 		if (_player == null) return;
 		if (@event is not InputEventKey key || !key.Pressed || key.Echo) return;
@@ -218,6 +290,37 @@ public partial class GameScreen : Control
 		}
 		GetViewport().SetInputAsHandled();
 #endif
+	}
+
+	private void HandleEscape()
+	{
+		// Первый Esc снимает фокус с редактора записок, второй — выходит в меню.
+		if (GetViewport().GuiGetFocusOwner() is TextEdit edit && edit.HasFocus())
+		{
+			edit.ReleaseFocus();
+			GameLog.Info("Esc: фокус снят с редактора записок");
+			return;
+		}
+
+		GoToMainMenu();
+	}
+
+	private void GoToMainMenu()
+	{
+		try
+		{
+			Core.Instance.State.StateCurrent = GameState.MainMenu;
+			GetTree().ChangeSceneToFile("res://UIElements/MainMenu/MainMenu.tscn");
+		}
+		catch (Exception ex)
+		{
+			GameLog.Error(ex);
+		}
+	}
+
+	private void ChangeZoom(float zoomDelta)
+	{
+		HandleZoom(zoomDelta, _scrollContainer.GetGlobalRect().GetCenter());
 	}
 
 	private void HandleZoom(float zoomDelta, Vector2 mousePosGlobal)
@@ -247,7 +350,36 @@ public partial class GameScreen : Control
 		_scrollContainer.ScrollHorizontal += (int)scrollDelta.X;
 		_scrollContainer.ScrollVertical += (int)scrollDelta.Y;
 
+		if (_zoomLabel != null) _zoomLabel.Text = $"{_currentZoom * 100:0}%";
 		GameLog.Info($"Зум: {_currentZoom:0.00}");
+	}
+
+	private void CenterCameraOnPlayer()
+	{
+		try
+		{
+			if (_scrollContainer == null || _floorViews.Count == 0) return;
+
+			Control? target = (Control?)FindRoomView(_currentPlayerPos) ?? FindFloorView(_currentPlayerPos.floor);
+			if (target == null) return;
+
+			Rect2 targetRect = target.GetGlobalRect();
+			Rect2 viewRect = _scrollContainer.GetGlobalRect();
+			if (targetRect.Size.Y <= 0 || viewRect.Size.Y <= 0) return;
+
+			float centerY = targetRect.Position.Y + targetRect.Size.Y / 2f;
+			float centerX = targetRect.Position.X + targetRect.Size.X / 2f;
+
+			int vertical = (int)(_scrollContainer.ScrollVertical + centerY - viewRect.Position.Y - viewRect.Size.Y / 2f);
+			int horizontal = (int)(_scrollContainer.ScrollHorizontal + centerX - viewRect.Position.X - viewRect.Size.X / 2f);
+
+			_scrollContainer.ScrollVertical = Math.Max(0, vertical);
+			_scrollContainer.ScrollHorizontal = Math.Max(0, horizontal);
+		}
+		catch (Exception ex)
+		{
+			GameLog.Error(ex);
+		}
 	}
 
 	private void LogProportions()
@@ -331,11 +463,13 @@ public partial class GameScreen : Control
 	private void SnapPlayerToCurrentRoom()
 	{
 		UpdatePlayerVisualPosition(_currentPlayerPos);
+		UpdateLocationLabel();
 	}
 
 	private async void OnRoomClicked(int floorNumber, int roomIndex)
 	{
 		if (_isMoving) return;
+		if (_combatSession != null) return;
 
 		var targetPos = (floorNumber, roomIndex);
 
@@ -358,6 +492,7 @@ public partial class GameScreen : Control
 			{
 				_currentPlayerPos = path[i];
 				UpdatePlayerVisualPosition(_currentPlayerPos);
+				UpdateLocationLabel();
 
 				FloorData? entered = _worldFloors.FirstOrDefault(
 					f => f.FloorNumber == _currentPlayerPos.floor);
@@ -390,8 +525,7 @@ public partial class GameScreen : Control
 	{
 		if (_playerView == null) return;
 
-		FloorView? floorView = _floorViews.FirstOrDefault(
-			f => f.RoomViews.Count > 0 && f.RoomViews[0].FloorNumber == pos.floor);
+		FloorView? floorView = FindFloorView(pos.floor);
 		if (floorView == null || pos.index < 0 || pos.index >= floorView.RoomViews.Count) return;
 
 		RoomView room = floorView.RoomViews[pos.index];
@@ -404,6 +538,51 @@ public partial class GameScreen : Control
 
 		// 3. Масштабируем самого игрока так же, как и карту
 		_playerView.Scale = new Vector2(_currentZoom, _currentZoom);
+
+		// 4. Маркер TopLevel — сам по себе не обрезается ScrollContainer-ом.
+		// Прячем его во время боя и когда точка вышла за видимую область карты.
+		_playerView.Visible = _combatSession == null && IsMarkerInsideWorldView(spawnPoint);
+
+		if (!ReferenceEquals(_highlightedRoom, room))
+		{
+			_highlightedRoom?.SetPlayerCurrent(false);
+			room.SetPlayerCurrent(true);
+			_highlightedRoom = room;
+		}
+	}
+
+	private bool IsMarkerInsideWorldView(Vector2 spawnPoint)
+	{
+		if (_scrollContainer == null) return true;
+		Rect2 view = _scrollContainer.GetGlobalRect();
+		if (view.Size.X <= 0 || view.Size.Y <= 0) return true;
+
+		var markerRect = new Rect2(spawnPoint, new Vector2(16, 28) * _currentZoom);
+		return view.Encloses(markerRect);
+	}
+
+	private void UpdateLocationLabel()
+	{
+		if (_locationLabel == null) return;
+
+		FloorData? floor = _worldFloors.FirstOrDefault(f => f.FloorNumber == _currentPlayerPos.floor);
+		if (floor == null || _currentPlayerPos.index < 0 || _currentPlayerPos.index >= floor.Rooms.Count)
+		{
+			_locationLabel.Text = UiStyle.Text.Location(_currentPlayerPos.floor, "");
+			return;
+		}
+
+		_locationLabel.Text = UiStyle.Text.Location(floor.FloorNumber, floor.Rooms[_currentPlayerPos.index]);
+	}
+
+	private FloorView? FindFloorView(int floorNumber) =>
+		_floorViews.FirstOrDefault(f => f.RoomViews.Count > 0 && f.RoomViews[0].FloorNumber == floorNumber);
+
+	private RoomView? FindRoomView((int floor, int index) pos)
+	{
+		FloorView? floorView = FindFloorView(pos.floor);
+		if (floorView == null || pos.index < 0 || pos.index >= floorView.RoomViews.Count) return null;
+		return floorView.RoomViews[pos.index];
 	}
 
 	// ---- Бой ----
@@ -419,6 +598,9 @@ public partial class GameScreen : Control
 		if (_combatSession != null) return;
 
 		_combatPos = pos;
+
+		// Маркер TopLevel иначе торчит поверх окна боя.
+		if (_playerView != null) _playerView.Visible = false;
 
 		var session = new CombatSession(_player, enemyData);
 		_combatSession = session;
@@ -463,7 +645,7 @@ public partial class GameScreen : Control
 
 	private void OnCombatMainMenu()
 	{
-		GetTree().ChangeSceneToFile("res://UIElements/MainMenu/MainMenu.tscn");
+		GoToMainMenu();
 	}
 
 	private void CloseCombat()
@@ -480,6 +662,11 @@ public partial class GameScreen : Control
 
 		_combatSession = null;
 		Core.Instance.State.StateCurrent = GameState.GameRunning;
+
+		// Возвращаем маркер и пересчитываем его позицию после боя.
+		if (_playerView != null) _playerView.Visible = true;
+		SnapPlayerToCurrentRoom();
+		UpdateLocationLabel();
 	}
 
 	private void RemoveEnemyFromRoom((int floor, int index) pos)
@@ -489,10 +676,8 @@ public partial class GameScreen : Control
 
 		floor.RoomEnemies.Remove(pos.index);
 
-		FloorView? floorView = _floorViews.FirstOrDefault(
-			f => f.RoomViews.Count > 0 && f.RoomViews[0].FloorNumber == pos.floor);
-		if (floorView != null && pos.index >= 0 && pos.index < floorView.RoomViews.Count)
-			floorView.RoomViews[pos.index].SetEnemy(null);
+		RoomView? room = FindRoomView(pos);
+		room?.SetEnemy(null);
 
 		GameLog.Info($"Противник удалён из комнаты {pos.floor}/{pos.index}");
 	}
@@ -532,5 +717,6 @@ public partial class GameScreen : Control
 	{
 		_currentPlayerPos = pos;
 		UpdatePlayerVisualPosition(pos);
+		UpdateLocationLabel();
 	}
 }
