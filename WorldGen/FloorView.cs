@@ -1,10 +1,13 @@
+#nullable enable
 using Godot;
-using SubstanceAbuse.WorldGen;
+using SubstanceAbuse.Common;
 using System.Collections.Generic;
+
+namespace SubstanceAbuse.WorldGen;
 
 public partial class FloorView : HBoxContainer
 {
-	private PackedScene _roomScene = GD.Load<PackedScene>("res://WorldGen/RoomView.tscn");
+	private readonly PackedScene? _roomScene = GD.Load<PackedScene>("res://WorldGen/RoomView.tscn");
 
 	// Список всех комнат на этом этаже (пригодится для поиска пути)
 	public List<RoomView> RoomViews { get; } = new();
@@ -15,10 +18,23 @@ public partial class FloorView : HBoxContainer
 		AddThemeConstantOverride("separation", 10);
 	}
 
-	public void Setup(FloorData data)
+	public void Setup(FloorData? data)
 	{
+		if (data == null)
+		{
+			GameLog.Error("FloorView.Setup: переданы пустые данные этажа");
+			return;
+		}
+
+		if (_roomScene == null)
+		{
+			GameLog.Error("FloorView.Setup: не загружена сцена RoomView.tscn");
+			return;
+		}
+
 		foreach (Node child in GetChildren())
 		{
+			RemoveChild(child);
 			child.QueueFree();
 		}
 		RoomViews.Clear();

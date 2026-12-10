@@ -1,11 +1,11 @@
 #nullable enable
 using System.Collections.Generic;
-using Godot;
 using SubstanceAbuse.Common;
+using SubstanceAbuse.GameCore;
 
 namespace SubstanceAbuse.WorldGen;
 
-/// <summary>Генератор структуры мира (100 этажей).</summary>
+/// <summary>Генератор структуры мира (101 этаж, от 100 до 0).</summary>
 public static class WorldGenerator
 {
     // Словарь: Тег -> Список возможных комнат для этого тега
@@ -19,17 +19,16 @@ public static class WorldGenerator
         { "Medical", new[] { "Medical_Asylum", "Medical_Pharmacy", "Medical_Ward", "Medical_Lab", "Medical_Occult_Incident" } }
     };
 
-    /// <summary>Генерирует список из 100 этажей на основе сида.</summary>
-    public static List<FloorData> GenerateWorld(ulong seed = 0)
+    /// <summary>Генерирует список из 101 этажа на основе общего Rng проекта.</summary>
+    public static List<FloorData> GenerateWorld()
     {
-        var rng = new RandomNumberGenerator();
-        rng.Seed = seed;
+        var rng = Core.Instance.Random;
 
         var floors = new List<FloorData>();
 
         // Определяем, на каком этаже будет босс (от 25 до 50)
-        int bossFloor = rng.RandiRange(25, 50);
-        GameLog.Info($"Сгенерирован мир с сидом: {seed}. Босс будет на этаже: {bossFloor}");
+        int bossFloor = rng.Range(25, 50);
+        GameLog.Info($"Сгенерирован мир. Босс будет на этаже: {bossFloor}");
 
         // Идем сверху вниз (от 100 до 0)
         for (int i = 100; i >= 0; i--)
@@ -57,18 +56,18 @@ public static class WorldGenerator
             else
             {
                 // 2. Обычные этажи (выбор тега по редкости)
-                int roll = rng.RandiRange(1, 100);
+                int roll = rng.Range(1, 100);
                 if (roll <= 50)
-                    floor.Tag = rng.Randf() < 0.5f ? "Food" : "Habitation";
+                    floor.Tag = rng.RangeF(0f, 1f) < 0.5f ? "Food" : "Habitation";
                 else if (roll <= 80)
-                    floor.Tag = rng.Randf() < 0.5f ? "Storage" : "Medical";
+                    floor.Tag = rng.RangeF(0f, 1f) < 0.5f ? "Storage" : "Medical";
                 else
-                    floor.Tag = rng.Randf() < 0.5f ? "Technical" : "Occult";
+                    floor.Tag = rng.RangeF(0f, 1f) < 0.5f ? "Technical" : "Occult";
 
                 // 3. Генерация комнат (Лестница всегда в центре)
                 string leftRoom = GetRandomRoomForTag(floor.Tag, rng);
                 string rightRoom = GetRandomRoomForTag(floor.Tag, rng);
-                bool hasExtraRoom = rng.Randf() < 0.2f; // 20% шанс на 4-ю
+                bool hasExtraRoom = rng.RangeF(0f, 1f) < 0.2f; // 20% шанс на 4-ю
 
                 if (!hasExtraRoom)
                 {
@@ -80,7 +79,7 @@ public static class WorldGenerator
                 else
                 {
                     // Этаж с 4 комнатами: [Пусто, Левая, Лестница, Правая, Дальняя] или наоборот
-                    bool extraOnRight = rng.Randf() < 0.5f;
+                    bool extraOnRight = rng.RangeF(0f, 1f) < 0.5f;
                     if (extraOnRight)
                     {
                         floor.Rooms.Add("Empty"); // Заглушка для выравнивания
@@ -106,12 +105,12 @@ public static class WorldGenerator
         return floors;
     }
 
-    private static string GetRandomRoomForTag(string tag, RandomNumberGenerator rng)
+    private static string GetRandomRoomForTag(string tag, RNG rng)
     {
         if (!RoomPools.TryGetValue(tag, out var pool))
             return "UnknownRoom";
 
-        int index = rng.RandiRange(0, pool.Length - 1);
+        int index = rng.Range(0, pool.Length - 1);
         return pool[index];
     }
 }

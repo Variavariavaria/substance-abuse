@@ -1,4 +1,7 @@
+#nullable enable
 using Godot;
+
+namespace SubstanceAbuse.WorldGen;
 
 public partial class RoomView : PanelContainer
 {
@@ -10,13 +13,11 @@ public partial class RoomView : PanelContainer
 	public int RoomIndex { get; private set; }
 	public string RoomId { get; private set; } = "";
 
-	private Label _label;
-	private TextureRect _textureRect;
+	private Label? _label;
 
 	public override void _Ready()
 	{
 		_label = GetNode<Label>("TextureRect/Label");
-		_textureRect = GetNode<TextureRect>("TextureRect");
 
 		// ВАЖНО: Разрешаем узлу ловить клики мыши
 		MouseFilter = MouseFilterEnum.Stop;

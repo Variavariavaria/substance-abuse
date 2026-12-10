@@ -2,7 +2,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
 using Godot;
 using SubstanceAbuse.Characters;
 using SubstanceAbuse.Common;
@@ -211,7 +210,12 @@ public partial class GameScreen : Control
 		float newZoom = Mathf.Clamp(_currentZoom + zoomDelta, MinZoom, MaxZoom);
 		if (Mathf.IsEqualApprox(newZoom, _currentZoom)) return;
 
-		Control wrapper = WorldArea.GetParent<Control>();
+		Control? wrapper = WorldArea.GetParentOrNull<Control>();
+		if (wrapper == null)
+		{
+			GameLog.Error("HandleZoom: у WorldArea нет родителя Control");
+			return;
+		}
 
 		Vector2 localMousePos = wrapper.GetGlobalTransform().AffineInverse() * mousePosGlobal;
 		Vector2 worldPointBefore = localMousePos / _currentZoom;
@@ -252,15 +256,20 @@ public partial class GameScreen : Control
 	{
 		try
 		{
-			_worldFloors = WorldGenerator.GenerateWorld(0);
+			_worldFloors = WorldGenerator.GenerateWorld();
 			var floorScene = GD.Load<PackedScene>("res://WorldGen/FloorView.tscn");
 
 			if (floorScene == null)
 			{
-				GameLog.Error("Не удалось загрузить FloorView.tscn! Проверь путь.");
+				GameLog.Error("GenerateAndShowWorld: не удалось загрузить FloorView.tscn");
 				return;
 			}
 
+			foreach (var oldFloor in _floorViews)
+			{
+				WorldArea.RemoveChild(oldFloor);
+				oldFloor.QueueFree();
+			}
 			_floorViews.Clear();
 
 			foreach (var floorData in _worldFloors)
@@ -276,10 +285,20 @@ public partial class GameScreen : Control
 				}
 			}
 
-			Control wrapper = WorldArea.GetParent<Control>();
+			Control? wrapper = WorldArea.GetParentOrNull<Control>();
+			if (wrapper == null)
+			{
+				GameLog.Error("GenerateAndShowWorld: у WorldArea нет родителя Control");
+				return;
+			}
 			wrapper.CustomMinimumSize = WorldArea.GetCombinedMinimumSize();
 
 			// Создаем игрока
+			if (_playerView != null)
+			{
+				RemoveChild(_playerView);
+				_playerView.QueueFree();
+			}
 			_playerView = new PlayerView();
 			AddChild(_playerView); // Добавляем прямо в GameScreen, поверх всех контейнеров
 
@@ -313,28 +332,38 @@ public partial class GameScreen : Control
 
 		if (path == null || path.Count == 0)
 		{
-			GameLog.Warn("Путь не найден!");
+			GameLog.Warn("OnRoomClicked: путь не найден");
 			return;
 		}
 
 		_isMoving = true;
-
-		for (int i = 1; i < path.Count; i++)
+		try
 		{
-			_currentPlayerPos = path[i];
-			UpdatePlayerVisualPosition(_currentPlayerPos);
+			for (int i = 1; i < path.Count; i++)
+			{
+				_currentPlayerPos = path[i];
+				UpdatePlayerVisualPosition(_currentPlayerPos);
 
-			await Task.Delay(250);
+				// Task.Delay продолжился бы вне главного потока Godot — ждём через SceneTreeTimer.
+				await ToSignal(GetTree().CreateTimer(0.25), SceneTreeTimer.SignalName.Timeout);
+				if (!GodotObject.IsInstanceValid(this) || !IsInsideTree()) return;
+			}
+
+			GameLog.Info("Игрок прибыл в пункт назначения.");
 		}
-
-		_isMoving = false;
-		GameLog.Info("Игрок прибыл в пункт назначения.");
+		finally
+		{
+			_isMoving = false;
+		}
 	}
 
 	private void UpdatePlayerVisualPosition((int floor, int index) pos)
 	{
-		FloorView floorView = _floorViews.FirstOrDefault(f => f.RoomViews.Count > pos.index && f.RoomViews[0].FloorNumber == pos.floor);
-		if (floorView == null || pos.index >= floorView.RoomViews.Count) return;
+		if (_playerView == null) return;
+
+		FloorView? floorView = _floorViews.FirstOrDefault(
+			f => f.RoomViews.Count > 0 && f.RoomViews[0].FloorNumber == pos.floor);
+		if (floorView == null || pos.index < 0 || pos.index >= floorView.RoomViews.Count) return;
 
 		RoomView room = floorView.RoomViews[pos.index];
 

@@ -1,11 +1,13 @@
+#nullable enable
 using System.Collections.Generic;
 using System.Linq;
-using SubstanceAbuse.WorldGen;
+
+namespace SubstanceAbuse.WorldGen;
 
 public static class WorldGraph
 {
     // Метод поиска пути. Возвращает список комнат (этаж, индекс) от старта до финиша.
-    public static List<(int floor, int index)> FindPath(
+    public static List<(int floor, int index)>? FindPath(
         List<FloorData> floors,
         (int floor, int index) start,
         (int floor, int index) target)
@@ -50,6 +52,7 @@ public static class WorldGraph
         // 1. Горизонтальные связи (внутри того же этажа)
         var currentFloor = floors.FirstOrDefault(x => x.FloorNumber == f);
         if (currentFloor == null) return neighbors;
+        if (i < 0 || i >= currentFloor.Rooms.Count) return neighbors;
 
         if (i > 0 && currentFloor.Rooms[i - 1] != "Empty")
             neighbors.Add((f, i - 1));
