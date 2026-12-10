@@ -1,5 +1,9 @@
 using Godot;
 using System;
+using SubstanceAbuse.Common;
+#if DEBUG
+using SubstanceAbuse.Combat.Dev;
+#endif
 namespace SubstanceAbuse.GameCore;
 public partial class Core : Node
 {
@@ -17,5 +21,14 @@ public partial class Core : Node
 		Random = new RNG();
 		AddChild(Random);
 		Random.SetSeed("Dev_Seed_12345");
+
+#if DEBUG
+		// Головой прогон автотестов: godot --headless --path . -- --combat-selftest
+		if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--combat-selftest") >= 0)
+		{
+			CombatSelfTest.Run();
+			GetTree().Quit();
+		}
+#endif
 	}
 }
