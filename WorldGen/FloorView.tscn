@@ -1,0 +1,9 @@
+[gd_scene format=3 uid="uid://mgr41kmqy5b0"]
+
+[ext_resource type="Script" uid="uid://drbuihtsa8lcs" path="res://WorldGen/FloorView.cs" id="1_qu7au"]
+
+[node name="FloorView" type="HBoxContainer" unique_id=1470202208]
+offset_right = 40.0
+offset_bottom = 40.0
+theme_override_constants/separation = 10
+script = ExtResource("1_qu7au")

@@ -1,0 +1,45 @@
+using Godot;
+using SubstanceAbuse.WorldGen;
+using System.Collections.Generic;
+
+public partial class FloorView : HBoxContainer
+{
+	private PackedScene _roomScene = GD.Load<PackedScene>("res://WorldGen/RoomView.tscn");
+
+	// Список всех комнат на этом этаже (пригодится для поиска пути)
+	public List<RoomView> RoomViews { get; } = new();
+
+	public override void _Ready()
+	{
+		Alignment = AlignmentMode.Center;
+		AddThemeConstantOverride("separation", 10);
+	}
+
+	public void Setup(FloorData data)
+	{
+		foreach (Node child in GetChildren())
+		{
+			child.QueueFree();
+		}
+		RoomViews.Clear();
+
+		int roomIndex = 0; // Счетчик для индекса комнаты
+
+		foreach (string roomName in data.Rooms)
+		{
+			var roomInstance = _roomScene.Instantiate<RoomView>();
+			AddChild(roomInstance);
+
+			if (data.Rooms.Count == 1)
+			{
+				roomInstance.SetAsWide();
+			}
+
+			// Передаем имя, номер этажа и ИНДЕКС (0, 1, 2...)
+			roomInstance.Setup(roomName, data.FloorNumber, roomIndex);
+
+			RoomViews.Add(roomInstance);
+			roomIndex++; // Увеличиваем индекс для следующей комнаты
+		}
+	}
+}
