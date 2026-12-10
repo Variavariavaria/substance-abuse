@@ -16,6 +16,9 @@ public partial class EventBus : Node
 	public void EmitPlayerHealthChanged(int currentHealth)
 		=> OnPlayerHealthChanged?.Invoke(currentHealth);
 
+	public void EmitTraderOpened()
+		=> OnTraderOpened?.Invoke();
+
 	public void EmitTraderPopupChanged(bool isOpen)
 		=> OnTraderPopupChanged?.Invoke(isOpen);
 }

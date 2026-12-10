@@ -1,24 +1,34 @@
+#nullable enable
 using Godot;
+using SubstanceAbuse.Common;
+using SubstanceAbuse.GameCore;
 
 namespace SubstanceAbuse.UiElements.Settings;
 
 public partial class Settings : Control
 {
-	private Button _audioTab;
-	private Button _videoTab;
-	private Button _controlsTab;
-	private Button _backButton;
-	private Control _audioPanel;
-	private Control _videoPanel;
-	private Control _controlsPanel;
-	private HSlider _overallVolumeSlider;
-	private HSlider _musicSlider;
-	private HSlider _effectsSlider;
-	private Label _overallVolumeValue;
-	private Label _musicValue;
-	private Label _effectsValue;
+	private Button _audioTab = null!;
+	private Button _videoTab = null!;
+	private Button _controlsTab = null!;
+	private Button _backButton = null!;
+	private Control _audioPanel = null!;
+	private Control _videoPanel = null!;
+	private Control _controlsPanel = null!;
+	private HSlider _overallVolumeSlider = null!;
+	private HSlider _musicSlider = null!;
+	private HSlider _effectsSlider = null!;
+	private Label _overallVolumeValue = null!;
+	private Label _musicValue = null!;
+	private Label _effectsValue = null!;
+	private OptionButton? _displayModeOption;
+	private CheckButton? _vsyncCheck;
+
+	private bool _loading;
+
 	public override void _Ready()
 	{
+		GameSettings.EnsureLoaded();
+
 		_audioTab = GetNode<Button>("%AudioButton");
 		_videoTab = GetNode<Button>("%VideoButton");
 		_controlsTab = GetNode<Button>("%ControlsButton");
@@ -32,15 +42,27 @@ public partial class Settings : Control
 		_overallVolumeValue = GetNode<Label>("%OverallVolumeValue");
 		_musicValue = GetNode<Label>("%MusicValue");
 		_effectsValue = GetNode<Label>("%EffectsValue");
+		_displayModeOption = GetNodeOrNull<OptionButton>("%DisplayModeOption");
+		_vsyncCheck = GetNodeOrNull<CheckButton>("%VSyncCheck");
 
 		_audioTab.Pressed += () => ShowSection(SettingsSection.Audio);
 		_videoTab.Pressed += () => ShowSection(SettingsSection.Video);
 		_controlsTab.Pressed += () => ShowSection(SettingsSection.Controls);
 		_backButton.Pressed += GoBack;
 
-		_overallVolumeSlider.ValueChanged += _ => UpdateVolumeLabels();
-		_musicSlider.ValueChanged += _ => UpdateVolumeLabels();
-		_effectsSlider.ValueChanged += _ => UpdateVolumeLabels();
+		_loading = true;
+		_overallVolumeSlider.Value = GameSettings.MasterVolume;
+		_musicSlider.Value = GameSettings.MusicVolume;
+		_effectsSlider.Value = GameSettings.EffectsVolume;
+		if (_displayModeOption != null) _displayModeOption.Selected = GameSettings.DisplayMode;
+		if (_vsyncCheck != null) _vsyncCheck.ButtonPressed = GameSettings.VSync;
+		_loading = false;
+
+		_overallVolumeSlider.ValueChanged += _ => OnVolumesChanged();
+		_musicSlider.ValueChanged += _ => OnVolumesChanged();
+		_effectsSlider.ValueChanged += _ => OnVolumesChanged();
+		if (_displayModeOption != null) _displayModeOption.ItemSelected += _ => OnVideoChanged();
+		if (_vsyncCheck != null) _vsyncCheck.Toggled += _ => OnVideoChanged();
 
 		ShowSection(SettingsSection.Audio);
 		UpdateVolumeLabels();
@@ -53,6 +75,28 @@ public partial class Settings : Control
 
 		GetViewport().SetInputAsHandled();
 		GoBack();
+	}
+
+	private void OnVolumesChanged()
+	{
+		UpdateVolumeLabels();
+		if (_loading) return;
+
+		GameSettings.SetVolumes(
+			(float)_overallVolumeSlider.Value,
+			(float)_musicSlider.Value,
+			(float)_effectsSlider.Value);
+		GameLog.Info($"Громкость: master={_overallVolumeSlider.Value}, music={_musicSlider.Value}, sfx={_effectsSlider.Value}");
+	}
+
+	private void OnVideoChanged()
+	{
+		if (_loading) return;
+
+		GameSettings.SetVideo(
+			_vsyncCheck?.ButtonPressed ?? true,
+			_displayModeOption?.Selected ?? 0);
+		GameLog.Info($"Видео: vsync={GameSettings.VSync}, mode={GameSettings.DisplayMode}");
 	}
 
 	private void ShowSection(SettingsSection section)
@@ -69,13 +113,10 @@ public partial class Settings : Control
 		_effectsValue.Text = FormatVolume(_effectsSlider.Value);
 	}
 
-	private static string FormatVolume(double value)
-	{
-		return $"{Mathf.RoundToInt(value)}%";
-	}
+	private static string FormatVolume(double value) => $"{Mathf.RoundToInt(value)}%";
 
 	private void GoBack()
 	{
-		GetTree().ChangeSceneToFile("res://UIElements/MainMenu/MainMenu.tscn");
+		Core.Instance.Scenes.GoToMainMenu();
 	}
 }

@@ -8,8 +8,11 @@ using SubstanceAbuse.Combat.Data;
 using SubstanceAbuse.Combat.Logic;
 using SubstanceAbuse.Combat.UI;
 using SubstanceAbuse.Common;
+using SubstanceAbuse.Crafting;
 using SubstanceAbuse.GameCore;
 using SubstanceAbuse.Items;
+using SubstanceAbuse.Loot;
+using SubstanceAbuse.Trading;
 using SubstanceAbuse.WorldGen;
 #if DEBUG
 using SubstanceAbuse.Combat.Dev;
@@ -24,6 +27,7 @@ public partial class GameScreen : Control
 
 	private CharacterSidebar _sidebar = null!;
 	private PlayerData? _player;
+	private readonly BaseState _baseState = new();
 
 	private PlayerView _playerView = null!;
 	private List<FloorData> _worldFloors = new();
@@ -32,7 +36,7 @@ public partial class GameScreen : Control
 	private bool _isMoving = false;
 	private RoomView? _highlightedRoom;
 
-	// --- Переменные для зума ---
+	// --- Зум ---
 	private float _currentZoom = 1.0f;
 	private const float ZoomStep = 0.1f;
 	private const float MinZoom = 0.4f;
@@ -41,13 +45,24 @@ public partial class GameScreen : Control
 	private Control _scrollWrapper = null!;
 	private bool _isDragging = false;
 
-	// --- Верхняя панель мира ---
+	// --- Верхняя панель ---
 	private Label _locationLabel = null!;
 	private Label _zoomLabel = null!;
+	private Button _lootButton = null!;
+	private Button _baseButton = null!;
+	private Button _traderButton = null!;
+	private Label _toast = null!;
+	private double _toastUntil;
 
+	// --- Оверлеи ---
 	private CombatSession? _combatSession;
 	private CombatOverlay? _combatOverlay;
 	private (int floor, int index) _combatPos;
+	private EnemyData? _combatEnemy;
+	private RoomLootOverlay? _lootOverlay;
+	private BaseOverlay? _baseOverlay;
+	private TraderOverlay? _traderOverlay;
+	private EndingOverlay? _endingOverlay;
 
 #if DEBUG
 	private int _nextItemIndex;
@@ -57,7 +72,19 @@ public partial class GameScreen : Control
 	public override void _Ready()
 	{
 		SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+		BuildLayout();
+		LoadOrStartRun();
 
+		MetaData.Instance.AchievementUnlocked += OnAchievementUnlocked;
+		Resized += LogProportions;
+
+		BuildWorldVisuals();
+		CallDeferred(nameof(LogProportions));
+		CallDeferred(nameof(AfterWorldReady));
+	}
+
+	private void BuildLayout()
+	{
 		var columns = new HBoxContainer
 		{
 			SizeFlagsHorizontal = SizeFlags.ExpandFill,
@@ -124,20 +151,23 @@ public partial class GameScreen : Control
 
 		WorldArea = worldVBox;
 
-		Resized += LogProportions;
+		_toast = UiStyle.Body("");
+		_toast.Visible = false;
+		_toast.ZIndex = 150;
+		_toast.MouseFilter = MouseFilterEnum.Ignore;
+		_toast.AddThemeColorOverride("font_color", UiStyle.Accent);
+		_toast.AddThemeFontSizeOverride("font_size", 18);
+		_toast.SetAnchorsPreset(LayoutPreset.TopWide);
+		_toast.HorizontalAlignment = HorizontalAlignment.Center;
+		_toast.OffsetTop = 48;
+		_toast.OffsetBottom = 76;
+		AddChild(_toast);
+	}
 
-		if (_player == null)
-		{
-#if DEBUG
-			BindPlayer(DevSeed.CreateTestPlayer());
-#else
-			BindPlayer(new PlayerData());
-#endif
-		}
-
-		GenerateAndShowWorld();
-		CallDeferred(nameof(LogProportions));
-		CallDeferred(nameof(CenterCameraOnPlayer));
+	public override void _ExitTree()
+	{
+		if (MetaData.Instance != null)
+			MetaData.Instance.AchievementUnlocked -= OnAchievementUnlocked;
 	}
 
 	public void BindPlayer(PlayerData player)
@@ -154,6 +184,48 @@ public partial class GameScreen : Control
 		}
 	}
 
+	private void LoadOrStartRun()
+	{
+		if (SaveSystem.PendingLoad is { } save)
+		{
+			SaveSystem.PendingLoad = null;
+			SaveSystem.ApplyMeta(save);
+			SaveSystem.ApplyBase(save.Base, _baseState);
+
+			var loadedPlayer = new PlayerData();
+			SaveSystem.ApplyPlayer(save.Player, loadedPlayer);
+			BindPlayer(loadedPlayer);
+
+			_worldFloors = SaveSystem.RestoreFloors(save);
+			_currentPlayerPos = (save.CurrentFloor, save.CurrentRoomIndex);
+			Core.Instance.Random.SetSeed(save.Seed + ":continue");
+			Core.Instance.State.StateCurrent = GameState.GameRunning;
+			ShowToast($"Загружено сохранение: этаж {save.CurrentFloor}");
+			GameLog.Info($"GameScreen: загружен забег с этажа {save.CurrentFloor}");
+			return;
+		}
+
+		if (_player == null)
+		{
+#if DEBUG
+			BindPlayer(DevSeed.CreateTestPlayer());
+#else
+			BindPlayer(new PlayerData());
+#endif
+		}
+
+		if (MetaData.Instance != null)
+		{
+			Core.Instance.Random.SetSeed(MetaData.Instance.CurrentSeed);
+			MetaData.Instance.Run = new RunStats();
+		}
+
+		LootGenerator.ResetNotes();
+		_worldFloors = WorldGenerator.GenerateWorld();
+		_currentPlayerPos = (100, 0);
+		Core.Instance.State.StateCurrent = GameState.GameRunning;
+	}
+
 	private PanelContainer BuildWorldHeaderBar()
 	{
 		var panel = new PanelContainer { CustomMinimumSize = new Vector2(0, 40) };
@@ -166,7 +238,7 @@ public partial class GameScreen : Control
 		panel.AddThemeStyleboxOverride("panel", style);
 
 		var row = new HBoxContainer();
-		row.AddThemeConstantOverride("separation", 8);
+		row.AddThemeConstantOverride("separation", 6);
 		panel.AddChild(row);
 
 		_locationLabel = UiStyle.Body("Этаж 100 — База игрока");
@@ -175,10 +247,16 @@ public partial class GameScreen : Control
 		_locationLabel.ClipText = true;
 		row.AddChild(_locationLabel);
 
-		var toPlayer = new Button { Text = UiStyle.Text.ToPlayer, TooltipText = "Центрировать карту на игроке" };
-		UiStyle.ApplyButtonTheme(toPlayer);
-		toPlayer.Pressed += CenterCameraOnPlayer;
-		row.AddChild(toPlayer);
+		_lootButton = HeaderButton(UiStyle.Text.Loot, "Обыскать комнату", OpenLootForCurrentRoom);
+		row.AddChild(_lootButton);
+
+		_traderButton = HeaderButton(UiStyle.Text.Trade, "Торговать с Крысоловом", OpenTrader);
+		row.AddChild(_traderButton);
+
+		_baseButton = HeaderButton(UiStyle.Text.Base, "Станции базы (этажи 100 и 99)", OpenBase);
+		row.AddChild(_baseButton);
+
+		row.AddChild(HeaderButton(UiStyle.Text.ToPlayer, "Центрировать карту на игроке", CenterCameraOnPlayer));
 
 		var zoomOut = new Button { Text = "−", TooltipText = "Уменьшить масштаб" };
 		UiStyle.ApplyButtonTheme(zoomOut);
@@ -186,7 +264,7 @@ public partial class GameScreen : Control
 		row.AddChild(zoomOut);
 
 		_zoomLabel = UiStyle.Body("100%");
-		_zoomLabel.CustomMinimumSize = new Vector2(52, 0);
+		_zoomLabel.CustomMinimumSize = new Vector2(48, 0);
 		_zoomLabel.HorizontalAlignment = HorizontalAlignment.Center;
 		_zoomLabel.VerticalAlignment = VerticalAlignment.Center;
 		row.AddChild(_zoomLabel);
@@ -196,21 +274,28 @@ public partial class GameScreen : Control
 		zoomIn.Pressed += () => ChangeZoom(ZoomStep);
 		row.AddChild(zoomIn);
 
-		var menu = new Button { Text = UiStyle.Text.Menu, TooltipText = "Esc — в главное меню" };
-		UiStyle.ApplyButtonTheme(menu);
-		menu.Pressed += GoToMainMenu;
-		row.AddChild(menu);
+		row.AddChild(HeaderButton(UiStyle.Text.Save, "Сохранить текущий забег", () => SaveNow("вручную")));
+		row.AddChild(HeaderButton(UiStyle.Text.Menu, "Esc — в главное меню", GoToMainMenu));
 
 		return panel;
+	}
+
+	private static Button HeaderButton(string text, string tooltip, Action onPressed)
+	{
+		var button = new Button { Text = text, TooltipText = tooltip };
+		UiStyle.ApplyButtonTheme(button);
+		button.Pressed += onPressed;
+		return button;
 	}
 
 	// Этот метод обновляет позицию маркера каждый кадр, чтобы он не отставал при зуме/скролле
 	public override void _Process(double delta)
 	{
 		if (_playerView != null && _floorViews.Count > 0 && !_isMoving)
-		{
 			UpdatePlayerVisualPosition(_currentPlayerPos);
-		}
+
+		if (_toast.Visible && Time.GetTicksMsec() / 1000.0 > _toastUntil)
+			_toast.Visible = false;
 	}
 
 	public override void _Input(InputEvent @event)
@@ -258,15 +343,23 @@ public partial class GameScreen : Control
 			_scrollContainer.ScrollHorizontal -= (int)mouseMotion.Relative.X;
 			_scrollContainer.ScrollVertical -= (int)mouseMotion.Relative.Y;
 			GetViewport().SetInputAsHandled();
-			return;
 		}
 	}
 
 	public override void _UnhandledInput(InputEvent @event)
 	{
-		if (@event.IsActionPressed("ui_cancel") && _combatSession == null)
+		if (@event.IsActionPressed("ui_cancel"))
 		{
-			HandleEscape();
+			if (HasOverlay) return; // оверлеи сами обрабатывают Esc
+
+			if (GetViewport().GuiGetFocusOwner() is TextEdit edit && edit.HasFocus())
+			{
+				edit.ReleaseFocus();
+				GameLog.Info("Esc: фокус снят с редактора записок");
+				return;
+			}
+
+			GoToMainMenu();
 			return;
 		}
 
@@ -286,42 +379,16 @@ public partial class GameScreen : Control
 				if (_combatSession == null)
 					StartCombat(_currentPlayerPos, CombatCatalog.CreateTestEnemy());
 				break;
+			case Key.F12: FullGameSelfTest.Run(); break;
 			default: return;
 		}
 		GetViewport().SetInputAsHandled();
 #endif
 	}
 
-	private void HandleEscape()
-	{
-		// Первый Esc снимает фокус с редактора записок, второй — выходит в меню.
-		if (GetViewport().GuiGetFocusOwner() is TextEdit edit && edit.HasFocus())
-		{
-			edit.ReleaseFocus();
-			GameLog.Info("Esc: фокус снят с редактора записок");
-			return;
-		}
-
-		GoToMainMenu();
-	}
-
-	private void GoToMainMenu()
-	{
-		try
-		{
-			Core.Instance.State.StateCurrent = GameState.MainMenu;
-			GetTree().ChangeSceneToFile("res://UIElements/MainMenu/MainMenu.tscn");
-		}
-		catch (Exception ex)
-		{
-			GameLog.Error(ex);
-		}
-	}
-
-	private void ChangeZoom(float zoomDelta)
-	{
-		HandleZoom(zoomDelta, _scrollContainer.GetGlobalRect().GetCenter());
-	}
+	private bool HasOverlay =>
+		_combatOverlay != null || _lootOverlay != null || _baseOverlay != null ||
+		_traderOverlay != null || _endingOverlay != null;
 
 	private void HandleZoom(float zoomDelta, Vector2 mousePosGlobal)
 	{
@@ -353,6 +420,9 @@ public partial class GameScreen : Control
 		if (_zoomLabel != null) _zoomLabel.Text = $"{_currentZoom * 100:0}%";
 		GameLog.Info($"Зум: {_currentZoom:0.00}");
 	}
+
+	private void ChangeZoom(float zoomDelta) =>
+		HandleZoom(zoomDelta, _scrollContainer.GetGlobalRect().GetCenter());
 
 	private void CenterCameraOnPlayer()
 	{
@@ -398,66 +468,66 @@ public partial class GameScreen : Control
 		}
 	}
 
-	// Синхронный метод (без async)
-	private void GenerateAndShowWorld()
+	private void BuildWorldVisuals()
 	{
 		try
 		{
-			_worldFloors = WorldGenerator.GenerateWorld();
 			var floorScene = GD.Load<PackedScene>("res://WorldGen/FloorView.tscn");
-
 			if (floorScene == null)
 			{
-				GameLog.Error("GenerateAndShowWorld: не удалось загрузить FloorView.tscn");
+				GameLog.Error("BuildWorldVisuals: не удалось загрузить FloorView.tscn");
 				return;
 			}
 
-			foreach (var oldFloor in _floorViews)
+			foreach (FloorView oldFloor in _floorViews)
 			{
 				WorldArea.RemoveChild(oldFloor);
 				oldFloor.QueueFree();
 			}
 			_floorViews.Clear();
 
-			foreach (var floorData in _worldFloors)
+			foreach (FloorData floorData in _worldFloors)
 			{
 				var floorInstance = floorScene.Instantiate<FloorView>();
 				WorldArea.AddChild(floorInstance);
 				floorInstance.Setup(floorData);
 				_floorViews.Add(floorInstance);
 
-				foreach (var roomView in floorInstance.RoomViews)
-				{
+				foreach (RoomView roomView in floorInstance.RoomViews)
 					roomView.RoomClicked += OnRoomClicked;
-				}
 			}
 
 			Control? wrapper = WorldArea.GetParentOrNull<Control>();
 			if (wrapper == null)
 			{
-				GameLog.Error("GenerateAndShowWorld: у WorldArea нет родителя Control");
+				GameLog.Error("BuildWorldVisuals: у WorldArea нет родителя Control");
 				return;
 			}
 			wrapper.CustomMinimumSize = WorldArea.GetCombinedMinimumSize();
 
-			// Создаем игрока
 			if (_playerView != null)
 			{
 				RemoveChild(_playerView);
 				_playerView.QueueFree();
 			}
 			_playerView = new PlayerView();
-			AddChild(_playerView); // Добавляем прямо в GameScreen, поверх всех контейнеров
+			AddChild(_playerView);
 
-			// Отложенно ставим игрока, когда Godot просчитает координаты комнат
 			CallDeferred(nameof(SnapPlayerToCurrentRoom));
-
-			GameLog.Info("Визуализация мира успешно завершена!");
+			GameLog.Info($"Визуализация мира готова: {_worldFloors.Count} этажей");
 		}
 		catch (Exception ex)
 		{
 			GameLog.Error(ex);
 		}
+	}
+
+	private void AfterWorldReady()
+	{
+		RegisterPosition(_currentPlayerPos);
+		UpdateLocationLabel();
+		RefreshHeader();
+		CenterCameraOnPlayer();
 	}
 
 	private void SnapPlayerToCurrentRoom()
@@ -468,16 +538,17 @@ public partial class GameScreen : Control
 
 	private async void OnRoomClicked(int floorNumber, int roomIndex)
 	{
-		if (_isMoving) return;
-		if (_combatSession != null) return;
+		if (_isMoving || HasOverlay) return;
 
 		var targetPos = (floorNumber, roomIndex);
-
-		if (targetPos == _currentPlayerPos) return;
+		if (targetPos == _currentPlayerPos)
+		{
+			OpenRoomInteraction();
+			return;
+		}
 
 		GameLog.Info($"Клик по комнате: Этаж {floorNumber}, Индекс {roomIndex}");
-
-		var path = WorldGraph.FindPath(_worldFloors, _currentPlayerPos, targetPos);
+		List<(int floor, int index)>? path = WorldGraph.FindPath(_worldFloors, _currentPlayerPos, targetPos);
 
 		if (path == null || path.Count == 0)
 		{
@@ -493,9 +564,9 @@ public partial class GameScreen : Control
 				_currentPlayerPos = path[i];
 				UpdatePlayerVisualPosition(_currentPlayerPos);
 				UpdateLocationLabel();
+				RegisterPosition(_currentPlayerPos);
 
-				FloorData? entered = _worldFloors.FirstOrDefault(
-					f => f.FloorNumber == _currentPlayerPos.floor);
+				FloorData? entered = FindFloor(_currentPlayerPos.floor);
 				if (entered != null &&
 					entered.RoomEnemies.TryGetValue(_currentPlayerPos.index, out EnemyData? ambush))
 				{
@@ -504,12 +575,15 @@ public partial class GameScreen : Control
 					return;
 				}
 
-				// Task.Delay продолжился бы вне главного потока Godot — ждём через SceneTreeTimer.
 				await ToSignal(GetTree().CreateTimer(0.25), SceneTreeTimer.SignalName.Timeout);
 				if (!GodotObject.IsInstanceValid(this) || !IsInsideTree()) return;
 			}
 
 			GameLog.Info("Игрок прибыл в пункт назначения.");
+			RefreshHeader();
+
+			if (IsTraderHere()) OpenTrader();
+			else if (_currentPlayerPos.floor == 100) SaveNow("при возвращении на базу");
 		}
 		catch (Exception ex)
 		{
@@ -521,6 +595,16 @@ public partial class GameScreen : Control
 		}
 	}
 
+	private void RegisterPosition((int floor, int index) pos)
+	{
+		_baseState.RegisterVisited(pos.floor);
+		if (MetaData.Instance != null)
+		{
+			MetaData.Instance.NoteFloor(pos.floor);
+			if (pos.floor == 100) MetaData.Instance.Save();
+		}
+	}
+
 	private void UpdatePlayerVisualPosition((int floor, int index) pos)
 	{
 		if (_playerView == null) return;
@@ -529,18 +613,10 @@ public partial class GameScreen : Control
 		if (floorView == null || pos.index < 0 || pos.index >= floorView.RoomViews.Count) return;
 
 		RoomView room = floorView.RoomViews[pos.index];
-
-		// 1. Вычисляем точку с учетом масштаба (используем матрицу трансформации комнаты)
 		Vector2 spawnPoint = room.GetGlobalTransform() * room.GetPlayerSpawnPosition();
 
-		// 2. Ставим игрока в эту точку
 		_playerView.GlobalPosition = spawnPoint;
-
-		// 3. Масштабируем самого игрока так же, как и карту
 		_playerView.Scale = new Vector2(_currentZoom, _currentZoom);
-
-		// 4. Маркер TopLevel — сам по себе не обрезается ScrollContainer-ом.
-		// Прячем его во время боя и когда точка вышла за видимую область карты.
 		_playerView.Visible = _combatSession == null && IsMarkerInsideWorldView(spawnPoint);
 
 		if (!ReferenceEquals(_highlightedRoom, room))
@@ -565,7 +641,7 @@ public partial class GameScreen : Control
 	{
 		if (_locationLabel == null) return;
 
-		FloorData? floor = _worldFloors.FirstOrDefault(f => f.FloorNumber == _currentPlayerPos.floor);
+		FloorData? floor = FindFloor(_currentPlayerPos.floor);
 		if (floor == null || _currentPlayerPos.index < 0 || _currentPlayerPos.index >= floor.Rooms.Count)
 		{
 			_locationLabel.Text = UiStyle.Text.Location(_currentPlayerPos.floor, "");
@@ -575,6 +651,24 @@ public partial class GameScreen : Control
 		_locationLabel.Text = UiStyle.Text.Location(floor.FloorNumber, floor.Rooms[_currentPlayerPos.index]);
 	}
 
+	private void RefreshHeader()
+	{
+		UpdateLocationLabel();
+		RoomView? room = FindRoomView(_currentPlayerPos);
+		_lootButton.Visible = _combatSession == null && room != null && room.HasUnlootedContainers;
+		_baseButton.Visible = _currentPlayerPos.floor is 100 or 99;
+		_traderButton.Visible = _combatSession == null && IsTraderHere();
+	}
+
+	private bool IsTraderHere()
+	{
+		FloorData? floor = FindFloor(_currentPlayerPos.floor);
+		return floor != null && floor.RoomTraders.Contains(_currentPlayerPos.index);
+	}
+
+	private FloorData? FindFloor(int floorNumber) =>
+		_worldFloors.FirstOrDefault(f => f.FloorNumber == floorNumber);
+
 	private FloorView? FindFloorView(int floorNumber) =>
 		_floorViews.FirstOrDefault(f => f.RoomViews.Count > 0 && f.RoomViews[0].FloorNumber == floorNumber);
 
@@ -583,6 +677,152 @@ public partial class GameScreen : Control
 		FloorView? floorView = FindFloorView(pos.floor);
 		if (floorView == null || pos.index < 0 || pos.index >= floorView.RoomViews.Count) return null;
 		return floorView.RoomViews[pos.index];
+	}
+
+	// ---- Взаимодействие с комнатой ----
+
+	private void OpenRoomInteraction()
+	{
+		if (FindRoomView(_currentPlayerPos)?.HasUnlootedContainers == true)
+		{
+			OpenLootForCurrentRoom();
+			return;
+		}
+
+		if (IsTraderHere())
+		{
+			OpenTrader();
+			return;
+		}
+
+		if (_currentPlayerPos.floor is 100 or 99)
+		{
+			OpenBase();
+			return;
+		}
+
+		ShowToast("Здесь больше нечего делать.");
+	}
+
+	private void OpenLootForCurrentRoom() => OpenLootForCurrentRoom(null);
+
+	private void OpenLootForCurrentRoom(Action? afterClosed)
+	{
+		if (_player == null || HasOverlay) return;
+
+		FloorData? floor = FindFloor(_currentPlayerPos.floor);
+		RoomView? room = FindRoomView(_currentPlayerPos);
+		if (floor == null || room == null) return;
+
+		if (!floor.RoomContainers.TryGetValue(_currentPlayerPos.index, out List<RoomContainer>? containers) ||
+			containers.Count == 0)
+		{
+			ShowToast("В комнате нет контейнеров.");
+			return;
+		}
+
+		_lootOverlay = new RoomLootOverlay();
+		_scrollWrapper.AddChild(_lootOverlay);
+		_lootOverlay.Setup(_player, UiStyle.GetRoomDisplayName(room.RoomId), containers);
+		_lootOverlay.LootChanged += () =>
+		{
+			room.SetContainers(containers);
+			RefreshHeader();
+		};
+		_lootOverlay.Closed += () =>
+		{
+			_lootOverlay?.QueueFree();
+			_lootOverlay = null;
+			room.SetContainers(containers);
+			RefreshHeader();
+			afterClosed?.Invoke();
+		};
+	}
+
+	private void OpenBase()
+	{
+		if (_player == null || HasOverlay) return;
+
+		Core.Instance.State.CraftingTablePopup = true;
+		Core.Instance.State.KitchenPopup = true;
+		_baseOverlay = new BaseOverlay();
+		_scrollWrapper.AddChild(_baseOverlay);
+		_baseOverlay.Setup(_player, _baseState);
+		_baseOverlay.TravelRequested += floor =>
+		{
+			CloseBase();
+			TravelByElevator(floor);
+		};
+		_baseOverlay.RestCompleted += ambushed =>
+		{
+			CloseBase();
+			if (ambushed)
+			{
+				ShowToast("На базу напали!");
+				StartCombat(_currentPlayerPos,
+					CombatCatalog.CreateEnemyById("enemy_mutant_rat",
+						MetaData.Instance?.DifficultyMultiplier ?? 1f));
+			}
+			else
+			{
+				ShowToast("Отдых завершён.");
+			}
+		};
+		_baseOverlay.Closed += CloseBase;
+	}
+
+	private void CloseBase()
+	{
+		if (_baseOverlay == null) return;
+		Core.Instance.State.CraftingTablePopup = false;
+		Core.Instance.State.KitchenPopup = false;
+		_baseOverlay.QueueFree();
+		_baseOverlay = null;
+		RefreshHeader();
+	}
+
+	private void TravelByElevator(int floorNumber)
+	{
+		FloorData? floor = FindFloor(floorNumber);
+		if (floor == null)
+		{
+			GameLog.Warn($"Лифт: этаж {floorNumber} не найден");
+			return;
+		}
+
+		int stairIndex = floor.Rooms.FindIndex(r => r.Contains("Stair"));
+		int targetIndex = stairIndex >= 0 ? stairIndex : 0;
+		MovePlayerTo((floorNumber, targetIndex));
+		RegisterPosition((floorNumber, targetIndex));
+		CenterCameraOnPlayer();
+		ShowToast($"Лифт: этаж {floorNumber}");
+		GameLog.Info($"Лифт: игрок перемещён на этаж {floorNumber}");
+		if (floorNumber == 100) SaveNow("возвращение на базу");
+	}
+
+	private void OpenTrader()
+	{
+		if (_player == null || HasOverlay || !IsTraderHere()) return;
+
+		_traderOverlay = new TraderOverlay();
+		_scrollWrapper.AddChild(_traderOverlay);
+		_traderOverlay.Setup(_player, TraderData.CreateRatCatcher());
+		_traderOverlay.Closed += () =>
+		{
+			_traderOverlay?.QueueFree();
+			_traderOverlay = null;
+			RefreshHeader();
+		};
+	}
+
+	// ---- Сохранение ----
+
+	private void SaveNow(string reason)
+	{
+		if (_player == null) return;
+
+		SaveGameData data = SaveSystem.Capture(_worldFloors, _player, _baseState, _currentPlayerPos);
+		if (SaveSystem.Save(data)) ShowToast($"Сохранено ({reason}).");
 	}
 
 	// ---- Бой ----
@@ -598,9 +838,9 @@ public partial class GameScreen : Control
 		if (_combatSession != null) return;
 
 		_combatPos = pos;
-
-		// Маркер TopLevel иначе торчит поверх окна боя.
+		_combatEnemy = enemyData;
 		if (_playerView != null) _playerView.Visible = false;
+		RefreshHeader();
 
 		var session = new CombatSession(_player, enemyData);
 		_combatSession = session;
@@ -610,8 +850,8 @@ public partial class GameScreen : Control
 		_combatOverlay.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 		_combatOverlay.Bind(session);
 		_combatOverlay.ContinueRequested += OnCombatContinue;
-		_combatOverlay.ReturnToBaseRequested += OnCombatReturnToBase;
-		_combatOverlay.MainMenuRequested += OnCombatMainMenu;
+		_combatOverlay.ReturnToBaseRequested += OnCombatDefeat;
+		_combatOverlay.MainMenuRequested += GoToMainMenu;
 
 		Core.Instance.State.StateCurrent = GameState.Combat;
 		GameLog.Info($"Начался бой с {enemyData.EnemyName} (этаж {pos.floor}, комната {pos.index})");
@@ -621,6 +861,8 @@ public partial class GameScreen : Control
 	private void OnCombatContinue()
 	{
 		CombatOutcome outcome = _combatSession?.Outcome ?? CombatOutcome.EnemyFled;
+		bool victory = outcome == CombatOutcome.PlayerVictory;
+		string enemyId = _combatEnemy?.EnemyId ?? "";
 
 		if (outcome is CombatOutcome.PlayerVictory or CombatOutcome.EnemyFled)
 			RemoveEnemyFromRoom(_combatPos);
@@ -628,24 +870,43 @@ public partial class GameScreen : Control
 		if (outcome == CombatOutcome.PlayerFled)
 			FleePlayerToNeighbor();
 
-		CloseCombat();
-	}
-
-	private void OnCombatReturnToBase()
-	{
-		if (_player != null)
+		bool bossReward = false;
+		if (victory)
 		{
-			if (_player.HealthPointsCurrent <= 0) _player.ModifyHealth(1);
-			if (_player.SanityPointsCurrent <= 0) _player.ModifySanity(1);
+			if (MetaData.Instance != null) MetaData.Instance.Run.EnemiesKilled++;
+
+			if (_combatEnemy?.IsBoss == true)
+			{
+				bossReward = true;
+				AddBossReward(_combatPos);
+
+				if (enemyId == "boss_heart")
+				{
+					MetaData.Instance?.Unlock("abyss_heart");
+					if (MetaData.Instance != null) MetaData.Instance.Run.FinalBossDefeated = true;
+				}
+				else
+				{
+					MetaData.Instance?.Unlock("warden_slayer");
+					if (MetaData.Instance != null) MetaData.Instance.Run.MinibossDefeated = true;
+					SaveNow("после мини-босса");
+				}
+			}
 		}
 
-		MovePlayerTo((100, 0));
 		CloseCombat();
+
+		bool finalChoice = victory && enemyId == "boss_heart";
+		if (bossReward)
+			OpenLootForCurrentRoom(finalChoice ? ShowFinalChoice : null);
+		else if (finalChoice)
+			ShowFinalChoice();
 	}
 
-	private void OnCombatMainMenu()
+	private void OnCombatDefeat()
 	{
-		GoToMainMenu();
+		CloseCombat();
+		ShowEnding(EndingKind.Consumed);
 	}
 
 	private void CloseCombat()
@@ -653,32 +914,45 @@ public partial class GameScreen : Control
 		if (_combatOverlay != null)
 		{
 			_combatOverlay.ContinueRequested -= OnCombatContinue;
-			_combatOverlay.ReturnToBaseRequested -= OnCombatReturnToBase;
-			_combatOverlay.MainMenuRequested -= OnCombatMainMenu;
+			_combatOverlay.ReturnToBaseRequested -= OnCombatDefeat;
+			_combatOverlay.MainMenuRequested -= GoToMainMenu;
 			_scrollWrapper.RemoveChild(_combatOverlay);
 			_combatOverlay.QueueFree();
 			_combatOverlay = null;
 		}
 
 		_combatSession = null;
+		_combatEnemy = null;
 		Core.Instance.State.StateCurrent = GameState.GameRunning;
 
-		// Возвращаем маркер и пересчитываем его позицию после боя.
 		if (_playerView != null) _playerView.Visible = true;
 		SnapPlayerToCurrentRoom();
-		UpdateLocationLabel();
+		RefreshHeader();
+	}
+
+	private void AddBossReward((int floor, int index) pos)
+	{
+		FloorData? floor = FindFloor(pos.floor);
+		if (floor == null) return;
+
+		if (!floor.RoomContainers.TryGetValue(pos.index, out List<RoomContainer>? containers))
+		{
+			containers = new List<RoomContainer>();
+			floor.RoomContainers[pos.index] = containers;
+		}
+
+		containers.Add(LootGenerator.CreateBossReward(pos.floor, pos.index));
+		FindRoomView(pos)?.SetContainers(containers);
+		GameLog.Info($"Босс на этаже {pos.floor} оставил тайник");
 	}
 
 	private void RemoveEnemyFromRoom((int floor, int index) pos)
 	{
-		FloorData? floor = _worldFloors.FirstOrDefault(f => f.FloorNumber == pos.floor);
+		FloorData? floor = FindFloor(pos.floor);
 		if (floor == null) return;
 
 		floor.RoomEnemies.Remove(pos.index);
-
-		RoomView? room = FindRoomView(pos);
-		room?.SetEnemy(null);
-
+		FindRoomView(pos)?.SetEnemy(null);
 		GameLog.Info($"Противник удалён из комнаты {pos.floor}/{pos.index}");
 	}
 
@@ -687,7 +961,7 @@ public partial class GameScreen : Control
 		var neighbors = WorldGraph.GetNeighbors(_worldFloors, _currentPlayerPos)
 			.Where(n =>
 			{
-				FloorData? floor = _worldFloors.FirstOrDefault(f => f.FloorNumber == n.floor);
+				FloorData? floor = FindFloor(n.floor);
 				return floor != null && n.index >= 0 && n.index < floor.Rooms.Count &&
 					   floor.Rooms[n.index] != "Empty";
 			})
@@ -709,7 +983,7 @@ public partial class GameScreen : Control
 
 	private bool HasEnemy((int floor, int index) pos)
 	{
-		FloorData? floor = _worldFloors.FirstOrDefault(f => f.FloorNumber == pos.floor);
+		FloorData? floor = FindFloor(pos.floor);
 		return floor != null && floor.RoomEnemies.ContainsKey(pos.index);
 	}
 
@@ -718,5 +992,46 @@ public partial class GameScreen : Control
 		_currentPlayerPos = pos;
 		UpdatePlayerVisualPosition(pos);
 		UpdateLocationLabel();
+		RefreshHeader();
+	}
+
+	// ---- Концовки ----
+
+	private void ShowFinalChoice()
+	{
+		if (_player == null || _endingOverlay != null) return;
+
+		_endingOverlay = new EndingOverlay();
+		AddChild(_endingOverlay);
+		_endingOverlay.SetupFinalChoice(_player);
+		_endingOverlay.NewRunRequested += () => Core.Instance.Scenes.GoToStartGame();
+		_endingOverlay.MainMenuRequested += GoToMainMenu;
+	}
+
+	private void ShowEnding(EndingKind kind)
+	{
+		if (_player == null || _endingOverlay != null) return;
+
+		_endingOverlay = new EndingOverlay();
+		AddChild(_endingOverlay);
+		_endingOverlay.SetupEnding(kind, _player);
+		_endingOverlay.NewRunRequested += () => Core.Instance.Scenes.GoToStartGame();
+		_endingOverlay.MainMenuRequested += GoToMainMenu;
+	}
+
+	private void OnAchievementUnlocked(string name) => ShowToast($"Достижение: {name}");
+
+	private void ShowToast(string message)
+	{
+		_toast.Text = message;
+		_toast.Visible = true;
+		_toastUntil = Time.GetTicksMsec() / 1000.0 + 3.0;
+		GameLog.Info($"Подсказка: {message}");
+	}
+
+	private void GoToMainMenu()
+	{
+		SaveNow("выход в меню");
+		Core.Instance.Scenes.GoToMainMenu();
 	}
 }

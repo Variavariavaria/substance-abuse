@@ -20,7 +20,7 @@ public partial class Core : Node
 		Instance = this;
 		Random = new RNG();
 		AddChild(Random);
-		Random.SetSeed("Dev_Seed_12345");
+		Random.SetSeed(MetaData.Instance?.CurrentSeed ?? "Dev_Seed_12345");
 
 #if DEBUG
 		// Головной прогон автотестов: godot --headless --path . -- --combat-selftest | --player-selftest
@@ -33,6 +33,11 @@ public partial class Core : Node
 		else if (Array.IndexOf(args, "--player-selftest") >= 0)
 		{
 			SubstanceAbuse.Dev.PlayerDataSelfTest.Run();
+			GetTree().Quit();
+		}
+		else if (Array.IndexOf(args, "--full-selftest") >= 0)
+		{
+			FullGameSelfTest.Run();
 			GetTree().Quit();
 		}
 #endif

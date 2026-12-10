@@ -1,159 +1,115 @@
+#nullable enable
 using System.Collections.Generic;
 using Godot;
+using SubstanceAbuse.Common;
+using SubstanceAbuse.GameCore;
+using SubstanceAbuse.UiElements.Effects;
+using SubstanceAbuse.UI;
 
 namespace SubstanceAbuse.UiElements.Dialogue;
 
+/// <summary>Ветвистый диалог с Сущностью. Случайность — только через Core.Instance.Random.</summary>
 public partial class DialogueLayout : Control
 {
-	private const string MainMenuScene = "res://UIElements/MainMenu/MainMenu.tscn";
-	private const int PlacementAttempts = 700;
-	private const float ChoiceWidth = 280.0f;
-	private const float ChoiceHeight = 52.0f;
-	private const float PlacementMargin = 8.0f;
-	private const float ChoicePadding = 10.0f;
+    private const float ChoiceWidth = 420.0f;
+    private const float ChoiceHeight = 44.0f;
+    private const float ChoiceGap = 10.0f;
 
-	private static readonly string[] CharacterResponses =
-	{
-		"Я ждал тебя.",
-		"Это место помнит нас.",
-		"Ты сам выбрал этот путь.",
-		"Не всё можно исправить.",
-		"Теперь слушай."
-	};
+    private Button _backButton = null!;
+    private Control _choices = null!;
+    private Label _npcResponseText = null!;
+    private readonly List<Button> _choiceButtons = new();
 
-	private Button _backButton;
-	private Control _dialogueContent;
-	private Control _choices;
-	private Control _npcResponsePanel;
-	private Label _npcResponseText;
-	private Button[] _choiceButtons;
-	private readonly RandomNumberGenerator _rng = new();
+    private string _currentNodeId = DialogueGraph.RootId;
 
-	public override void _Ready()
-	{
-		_backButton = GetNode<Button>("%BackButton");
-		_dialogueContent = GetNode<Control>("%DialogueContent");
-		_choices = GetNode<Control>("%Choices");
-		_npcResponsePanel = GetNode<Control>("%NpcResponsePanel");
-		_npcResponseText = GetNode<Label>("%NpcResponseText");
-		_choiceButtons = new[]
-		{
-			GetNode<Button>("%Choice1"),
-			GetNode<Button>("%Choice2"),
-			GetNode<Button>("%Choice3"),
-			GetNode<Button>("%Choice4"),
-			GetNode<Button>("%Choice5")
-		};
+    public override void _Ready()
+    {
+        _backButton = GetNode<Button>("%BackButton");
+        _choices = GetNode<Control>("%Choices");
+        _npcResponseText = GetNode<Label>("%NpcResponseText");
 
-		_rng.Randomize();
-		_choices.Visible = false;
-		_backButton.Pressed += GoBack;
+        _backButton.Pressed += GoBack;
 
-		for (var i = 0; i < _choiceButtons.Length; i++)
-		{
-			var choiceIndex = i;
-			_choiceButtons[i].Pressed += () => ShowCharacterResponse(choiceIndex);
-		}
+        for (int i = 1; i <= 5; i++)
+        {
+            Button? button = GetNodeOrNull<Button>($"%Choice{i}");
+            if (button == null) continue;
+            int index = i - 1;
+            button.Pressed += () => OnChoice(index);
+            UiStyle.ApplyButtonTheme(button);
+            _choiceButtons.Add(button);
+        }
 
-		RandomizeChoicesOnOpenAsync();
-	}
+        AddChild(new AmbientSound { Name = "AmbientSound" });
 
-	public override void _UnhandledInput(InputEvent @event)
-	{
-		if (!@event.IsActionPressed("ui_cancel")) return;
+        ShowNode(DialogueGraph.RootId);
+    }
 
-		GetViewport().SetInputAsHandled();
-		GoBack();
-	}
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (!@event.IsActionPressed("ui_cancel")) return;
 
-	private async void RandomizeChoicesOnOpenAsync()
-	{
-		await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        GetViewport().SetInputAsHandled();
+        GoBack();
+    }
 
-		if (!IsInsideTree()) return;
+    private void ShowNode(string nodeId)
+    {
+        DialogueNode? node = DialogueGraph.Get(nodeId);
+        if (node == null)
+        {
+            GoBack();
+            return;
+        }
 
-		RandomizeChoices();
-		_choices.Visible = true;
-		_choiceButtons[0].GrabFocus();
-	}
+        _currentNodeId = node.Id;
+        string text = node.Id == DialogueGraph.RootId
+            ? DialogueGraph.Openings[Core.Instance.Random.Range(0, DialogueGraph.Openings.Count - 1)]
+            : node.Text;
+        _npcResponseText.Text = text;
 
-	private void RandomizeChoices()
-	{
-		var safeLeft = 44.0f;
-		var safeTop = _backButton.Position.Y + _backButton.Size.Y + 24.0f;
-		var safeRight = _dialogueContent.Size.X - 44.0f;
-		var safeBottom = _npcResponsePanel.Position.Y - 20.0f;
+        LayoutChoices(node);
+        GameLog.Info($"Диалог: узел «{node.Id}»");
+    }
 
-		_choices.SetAnchorsPreset(LayoutPreset.TopLeft);
-		_choices.Position = new Vector2(safeLeft, safeTop);
-		_choices.Size = new Vector2(safeRight - safeLeft, safeBottom - safeTop);
+    private void LayoutChoices(DialogueNode node)
+    {
+        float width = Mathf.Max(ChoiceWidth, _choices.Size.X);
+        float totalHeight = node.Choices.Count * (ChoiceHeight + ChoiceGap);
+        float startY = Mathf.Max(0, (_choices.Size.Y - totalHeight) / 2f);
 
-		var minX = PlacementMargin;
-		var maxX = _choices.Size.X - ChoiceWidth - PlacementMargin;
-		var minY = PlacementMargin;
-		var maxY = _choices.Size.Y - ChoiceHeight - PlacementMargin;
+        for (int i = 0; i < _choiceButtons.Count; i++)
+        {
+            Button button = _choiceButtons[i];
+            bool used = i < node.Choices.Count;
+            button.Visible = used;
+            if (!used) continue;
 
-		if (maxX < minX || maxY < minY) return;
+            DialogueChoice choice = node.Choices[i];
+            button.Text = choice.Text;
+            button.Position = new Vector2(0, startY + i * (ChoiceHeight + ChoiceGap));
+            button.Size = new Vector2(width, ChoiceHeight);
+        }
+    }
 
-		var placedRects = new List<Rect2>();
-		foreach (var button in _choiceButtons)
-		{
-			var position = FindFreePosition(minX, maxX, minY, maxY, placedRects);
-			if (position == null) continue;
+    private void OnChoice(int index)
+    {
+        DialogueNode? node = DialogueGraph.Get(_currentNodeId);
+        if (node == null || index < 0 || index >= node.Choices.Count) return;
 
-			button.Position = position.Value;
-			button.Size = new Vector2(ChoiceWidth, ChoiceHeight);
-			placedRects.Add(new Rect2(position.Value, new Vector2(ChoiceWidth, ChoiceHeight)));
-		}
-	}
+        DialogueChoice choice = node.Choices[index];
+        if (string.IsNullOrEmpty(choice.NextId))
+        {
+            GoBack();
+            return;
+        }
 
-	private Vector2? FindFreePosition(float minX, float maxX, float minY, float maxY, List<Rect2> placedRects)
-	{
-		for (var attempt = 0; attempt < PlacementAttempts; attempt++)
-		{
-			var position = new Vector2(
-				_rng.RandfRange(minX, maxX),
-				_rng.RandfRange(minY, maxY));
-			var candidate = new Rect2(
-				position,
-				new Vector2(ChoiceWidth, ChoiceHeight)).Grow(ChoicePadding);
+        ShowNode(choice.NextId);
+    }
 
-			if (!IntersectsAny(candidate, placedRects)) return position;
-		}
-
-		for (var y = minY; y <= maxY; y += 12.0f)
-		{
-			for (var x = minX; x <= maxX; x += 12.0f)
-			{
-				var position = new Vector2(x, y);
-				var candidate = new Rect2(
-					position,
-					new Vector2(ChoiceWidth, ChoiceHeight)).Grow(ChoicePadding);
-
-				if (!IntersectsAny(candidate, placedRects)) return position;
-			}
-		}
-
-		return null;
-	}
-
-	private static bool IntersectsAny(Rect2 rect, List<Rect2> others)
-	{
-		foreach (var other in others)
-		{
-			if (rect.Intersects(other)) return true;
-		}
-
-		return false;
-	}
-
-	private void ShowCharacterResponse(int choiceIndex)
-	{
-		_npcResponseText.Text = CharacterResponses[choiceIndex];
-	}
-
-	private void GoBack()
-	{
-		GetTree().ChangeSceneToFile(MainMenuScene);
-	}
+    private void GoBack()
+    {
+        GameLog.Info("Диалог закрыт");
+        Core.Instance.Scenes.GoToMainMenu();
+    }
 }
