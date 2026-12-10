@@ -1,9 +1,11 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using Godot;
 using SubstanceAbuse.Common;
+using SubstanceAbuse.Combat.Data;
 using SubstanceAbuse.Items;
 using SubstanceAbuse.GameCore;
 
@@ -19,12 +21,20 @@ public class PlayerData
 	public const int MaxDedicationLevel = 10;
 
 	private readonly List<ItemData> _inventory = new();
+	private readonly List<ActionData> _actions = new();
+	private readonly List<ActiveEffect> _effects = new();
 	private readonly Func<int, int, int> _roll;
 
 	/// <param name="rollInclusive">Источник случайных чисел [min; max] включительно.
 	/// По умолчанию — общий Rng проекта (см. DefaultRoll).</param>
 	public PlayerData(Func<int, int, int>? rollInclusive = null)
-		=> _roll = rollInclusive ?? DefaultRoll;
+	{
+		_roll = rollInclusive ?? DefaultRoll;
+		foreach (ActionData action in CombatCatalog.AllActions.Where(a => a.Category == ActionCategory.Basic))
+		{
+			LearnAction(action);
+		}
+	}
 
 	private static int DefaultRoll(int min, int max)
 	{
@@ -67,10 +77,30 @@ public class PlayerData
 
 	public NotebookData Notebook { get; } = new();
 
+	// ---- Боевые действия и эффекты ----
+	public IReadOnlyList<ActionData> LearnedActions => _actions;
+	public IReadOnlyList<ActiveEffect> ActiveEffects => _effects;
+
+	/// <summary>Изученные действия плюс «Встать», пока висит «Опрокинут».</summary>
+	public IReadOnlyList<ActionData> AvailableActions
+	{
+		get
+		{
+			var actions = new List<ActionData>(_actions);
+			if (HasEffect("knocked_down")) actions.Add(CombatCatalog.GetAction("stand_up"));
+			return actions;
+		}
+	}
+
+	public int EffectiveHealthMax => Math.Max(1, HealthPointsMax - GetEffectStacks("burn_wound"));
+	public int EffectiveStaminaMax => Math.Max(0, StaminaMax - GetEffectStacks("exhaustion"));
+
 	// ---- События (C#) ----
 	public event Action? StatsChanged;
 	public event Action? InventoryChanged;
 	public event Action? EquipmentChanged;
+	public event Action? ActionsChanged;
+	public event Action? EffectsChanged;
 
 	// ---- Опыт и уровни ----
 	/// <summary>Выдаёт опыт. После выдачи повышает уровень столько раз, сколько нужно.</summary>
@@ -115,6 +145,7 @@ public class PlayerData
 
 		Dedication++;
 		DamageMod = Math.Round(DamageMod + DamageModPerDedication, 2);
+		TryLearnAction(ActionCategory.Dedication);
 		GameLog.Info($"Dedication -> {Dedication}, DamageMod = {DamageMod:0.00}");
 		StatsChanged?.Invoke();
 		return true;
@@ -127,7 +158,8 @@ public class PlayerData
 		Aspiration++;
 		StaminaMax += 1;
 		int bonus = _roll(1, 4);
-		StaminaCurrent = Math.Min(StaminaCurrent + bonus, StaminaMax);
+		StaminaCurrent = Math.Min(StaminaCurrent + bonus, EffectiveStaminaMax);
+		TryLearnAction(ActionCategory.Aspiration);
 		GameLog.Info($"Aspiration -> {Aspiration}, стамина {StaminaCurrent}/{StaminaMax} (бонус {bonus})");
 		StatsChanged?.Invoke();
 		return true;
@@ -140,7 +172,8 @@ public class PlayerData
 		Negotiation++;
 		HealthPointsMax += 4;
 		int bonus = _roll(4, 10);
-		HealthPointsCurrent = Math.Min(HealthPointsCurrent + bonus, HealthPointsMax);
+		HealthPointsCurrent = Math.Min(HealthPointsCurrent + bonus, EffectiveHealthMax);
+		TryLearnAction(ActionCategory.Negotiation);
 		GameLog.Info($"Negotiation -> {Negotiation}, здоровье {HealthPointsCurrent}/{HealthPointsMax} (бонус {bonus})");
 		StatsChanged?.Invoke();
 		return true;
@@ -154,6 +187,7 @@ public class PlayerData
 		SanityPointsMax += 1;
 		int bonus = _roll(1, 2);
 		SanityPointsCurrent = Math.Min(SanityPointsCurrent + bonus, SanityPointsMax);
+		TryLearnAction(ActionCategory.Reservation);
 		GameLog.Info($"Reservation -> {Reservation}, менталка {SanityPointsCurrent}/{SanityPointsMax} (бонус {bonus})");
 		StatsChanged?.Invoke();
 		return true;
@@ -175,7 +209,7 @@ public class PlayerData
 	// Значение всегда зажимается в [0; Max]. Логику смерти не реализуем.
 	public void ModifyHealth(int delta) => Safe(() =>
 	{
-		HealthPointsCurrent = Math.Clamp(HealthPointsCurrent + delta, 0, HealthPointsMax);
+		HealthPointsCurrent = Math.Clamp(HealthPointsCurrent + delta, 0, EffectiveHealthMax);
 		GameLog.Info($"Здоровье изменено на {delta}: {HealthPointsCurrent}/{HealthPointsMax}");
 		StatsChanged?.Invoke();
 		return true;
@@ -183,7 +217,7 @@ public class PlayerData
 
 	public void ModifyStamina(int delta) => Safe(() =>
 	{
-		StaminaCurrent = Math.Clamp(StaminaCurrent + delta, 0, StaminaMax);
+		StaminaCurrent = Math.Clamp(StaminaCurrent + delta, 0, EffectiveStaminaMax);
 		GameLog.Info($"Стамина изменена на {delta}: {StaminaCurrent}/{StaminaMax}");
 		StatsChanged?.Invoke();
 		return true;
@@ -301,6 +335,98 @@ public class PlayerData
 		EquipmentChanged?.Invoke();
 		return true;
 	});
+
+	// ---- Боевые действия ----
+	public bool LearnAction(ActionData? action) => Safe(() =>
+	{
+		if (action == null || string.IsNullOrWhiteSpace(action.ActionId))
+		{
+			GameLog.Warn("Попытка изучить пустое боевое действие");
+			return false;
+		}
+
+		if (_actions.Any(a => a.ActionId == action.ActionId)) return false;
+
+		_actions.Add(action);
+		GameLog.Info($"Изучено новое боевое действие: {action.ActionName}");
+		ActionsChanged?.Invoke();
+		return true;
+	});
+
+	private void TryLearnAction(ActionCategory category)
+	{
+		var pool = CombatCatalog.AllActions
+			.Where(a => a.Category == category)
+			.Where(a => !_actions.Any(learned => learned.ActionId == a.ActionId))
+			.ToList();
+		if (pool.Count == 0) return;
+
+		LearnAction(pool[_roll(0, pool.Count - 1)]);
+	}
+
+	// ---- Эффекты ----
+	public bool AddEffect(EffectData? effect, int stacks) => Safe(() =>
+	{
+		if (effect == null || stacks <= 0)
+		{
+			GameLog.Warn($"Некорректное наложение эффекта ({stacks})");
+			return false;
+		}
+
+		ActiveEffect.AddOrStack(_effects, effect, stacks);
+		ClampToEffectiveMax();
+		GameLog.Info($"Эффект «{effect.EffectName}» ×{GetEffectStacks(effect.EffectId)}");
+		EffectsChanged?.Invoke();
+		return true;
+	});
+
+	public bool RemoveEffect(string effectId) => Safe(() =>
+	{
+		int removed = _effects.RemoveAll(e => e.Data.EffectId == effectId);
+		if (removed == 0) return false;
+
+		ClampToEffectiveMax();
+		EffectsChanged?.Invoke();
+		return true;
+	});
+
+	public void DecrementEffect(string effectId, int amount = 1)
+	{
+		ActiveEffect? effect = _effects.FirstOrDefault(e => e.Data.EffectId == effectId);
+		if (effect == null) return;
+
+		effect.Stacks -= amount;
+		if (effect.Stacks <= 0) _effects.Remove(effect);
+		ClampToEffectiveMax();
+		EffectsChanged?.Invoke();
+	}
+
+	public void ClearCombatEndEffects()
+	{
+		bool changed = false;
+		for (int i = _effects.Count - 1; i >= 0; i--)
+		{
+			if (!_effects[i].Data.RemoveAtCombatEnd) continue;
+			_effects.RemoveAt(i);
+			changed = true;
+		}
+
+		if (!changed) return;
+
+		ClampToEffectiveMax();
+		EffectsChanged?.Invoke();
+	}
+
+	public int GetEffectStacks(string effectId) =>
+		_effects.FirstOrDefault(e => e.Data.EffectId == effectId)?.Stacks ?? 0;
+
+	public bool HasEffect(string effectId) => GetEffectStacks(effectId) > 0;
+
+	private void ClampToEffectiveMax()
+	{
+		HealthPointsCurrent = Math.Clamp(HealthPointsCurrent, 0, EffectiveHealthMax);
+		StaminaCurrent = Math.Clamp(StaminaCurrent, 0, EffectiveStaminaMax);
+	}
 
 	// ---- Защита от исключений ----
 	private bool Safe(Func<bool> body, [CallerMemberName] string member = "")
