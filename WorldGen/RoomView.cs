@@ -1,5 +1,6 @@
 #nullable enable
 using Godot;
+using SubstanceAbuse.Combat.Data;
 
 namespace SubstanceAbuse.WorldGen;
 
@@ -12,8 +13,11 @@ public partial class RoomView : PanelContainer
 	public int FloorNumber { get; private set; }
 	public int RoomIndex { get; private set; }
 	public string RoomId { get; private set; } = "";
+	public EnemyData? Enemy { get; private set; }
+	public bool HasEnemy => Enemy != null;
 
 	private Label? _label;
+	private string _baseText = "";
 
 	public override void _Ready()
 	{
@@ -37,17 +41,28 @@ public partial class RoomView : PanelContainer
 			return;
 		}
 
-		if (_label != null)
-		{
-			if (roomId == "Stairwell" || roomId == "Systems_Stairs" || roomId == "PlayerBase_Center" || roomId.Contains("Boss"))
-			{
-				_label.Text = $"[{floorNumber}]\n{roomId}";
-			}
-			else
-			{
-				_label.Text = roomId;
-			}
-		}
+		_baseText = roomId == "Stairwell" || roomId == "Systems_Stairs" ||
+		            roomId == "PlayerBase_Center" || roomId.Contains("Boss")
+			? $"[{floorNumber}]\n{roomId}"
+			: roomId;
+
+		ApplyLabel();
+	}
+
+	/// <summary>Показывает или убирает противника в комнате.</summary>
+	public void SetEnemy(EnemyData? enemy)
+	{
+		Enemy = enemy;
+		ApplyLabel();
+		SelfModulate = enemy != null ? new Color(1f, 0.65f, 0.65f) : Colors.White;
+	}
+
+	private void ApplyLabel()
+	{
+		if (_label == null) return;
+		_label.Text = Enemy == null
+			? _baseText
+			: $"{_baseText}\n[ВРАГ: {Enemy.EnemyName}]";
 	}
 
 	// Ловим клики мышью

@@ -1,6 +1,7 @@
 #nullable enable
 using Godot;
 using SubstanceAbuse.Characters;
+using SubstanceAbuse.Combat.Data;
 
 namespace SubstanceAbuse.UI;
 
@@ -25,6 +26,7 @@ public partial class StatsPage : Control
 	private readonly Button[] _skillButtons = new Button[4];
 	private EquipmentSlotView _weaponSlot = null!;
 	private EquipmentSlotView _armorSlot = null!;
+	private VBoxContainer _effectsList = null!;
 
 	public override void _Ready()
 	{
@@ -112,13 +114,10 @@ public partial class StatsPage : Control
 		equipment.AddChild(_armorSlot);
 
 		content.AddChild(Header(UiStyle.Text.Effects));
-		var effects = new VBoxContainer();
-		effects.AddThemeConstantOverride("separation", 2);
-		effects.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-		var noEffects = Body(UiStyle.Text.NoEffects);
-		noEffects.AddThemeColorOverride("font_color", UiStyle.MutedText);
-		effects.AddChild(noEffects);
-		content.AddChild(effects);
+		_effectsList = new VBoxContainer();
+		_effectsList.AddThemeConstantOverride("separation", 2);
+		_effectsList.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+		content.AddChild(_effectsList);
 
 		_built = true;
 		Refresh();
@@ -136,6 +135,7 @@ public partial class StatsPage : Control
 		_player = player;
 		_player.StatsChanged += Refresh;
 		_player.EquipmentChanged += Refresh;
+		_player.EffectsChanged += Refresh;
 		Refresh();
 	}
 
@@ -154,8 +154,8 @@ public partial class StatsPage : Control
 			player.UpgradePoints > 0 ? UiStyle.Accent : UiStyle.TextColor);
 		_damage.Text = UiStyle.Text.DamageModValue(player.DamageMod);
 
-		UpdateBar(_healthBar, _healthValue, player.HealthPointsCurrent, player.HealthPointsMax);
-		UpdateBar(_staminaBar, _staminaValue, player.StaminaCurrent, player.StaminaMax);
+		UpdateBar(_healthBar, _healthValue, player.HealthPointsCurrent, player.EffectiveHealthMax);
+		UpdateBar(_staminaBar, _staminaValue, player.StaminaCurrent, player.EffectiveStaminaMax);
 		UpdateBar(_sanityBar, _sanityValue, player.SanityPointsCurrent, player.SanityPointsMax);
 
 		for (int i = 0; i < _skillButtons.Length; i++)
@@ -168,6 +168,7 @@ public partial class StatsPage : Control
 
 		_weaponSlot.SetItem(player.Weapon);
 		_armorSlot.SetItem(player.Armor);
+		RefreshEffects();
 	}
 
 	public override void _ExitTree() => Unsubscribe();
@@ -177,6 +178,7 @@ public partial class StatsPage : Control
 		if (_player == null) return;
 		_player.StatsChanged -= Refresh;
 		_player.EquipmentChanged -= Refresh;
+		_player.EffectsChanged -= Refresh;
 		_player = null;
 	}
 
@@ -185,6 +187,28 @@ public partial class StatsPage : Control
 		bar.MaxValue = max;
 		bar.Value = current;
 		value.Text = UiStyle.Text.Fraction(current, max);
+	}
+
+	private void RefreshEffects()
+	{
+		foreach (Godot.Node child in _effectsList.GetChildren())
+		{
+			_effectsList.RemoveChild(child);
+			child.QueueFree();
+		}
+
+		if (_player == null || _player.ActiveEffects.Count == 0)
+		{
+			var none = Body(UiStyle.Text.NoEffects);
+			none.AddThemeColorOverride("font_color", UiStyle.MutedText);
+			_effectsList.AddChild(none);
+			return;
+		}
+
+		foreach (ActiveEffect effect in _player.ActiveEffects)
+		{
+			_effectsList.AddChild(Body(CombatCatalog.DescribeEffect(effect)));
+		}
 	}
 
 	private GridContainer BuildSkillGrid()

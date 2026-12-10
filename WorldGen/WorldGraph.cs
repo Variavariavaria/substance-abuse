@@ -44,7 +44,8 @@ public static class WorldGraph
         return null; // Путь не найден
     }
 
-    private static List<(int floor, int index)> GetNeighbors(List<FloorData> floors, (int floor, int index) node)
+    /// <summary>Соседние комнаты узла: по горизонтали и через лестницы/базу/боссов.</summary>
+    public static List<(int floor, int index)> GetNeighbors(List<FloorData> floors, (int floor, int index) node)
     {
         var neighbors = new List<(int, int)>();
         var (f, i) = node;
