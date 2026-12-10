@@ -90,9 +90,9 @@ public static class ItemCatalog
         Add(() => Consumable("med_bandage", "Бинт", 0, 3,
             "Останавливает кровь. +4 HP.", heal: 4));
         Add(() => Consumable("med_burn_ointment", "Мазь от ожогов", 1, 4,
-            "Заживляет ожоги. +2 HP, снимает один стак «Ожога».", heal: 2, removeEffect: "burn_wound"));
+            "Заживляет ожоги. +2 HP, снимает «Ожог».", heal: 2, removeEffect: "burn_wound"));
         Add(() => Consumable("med_first_aid_kit", "Аптечка", 2, 8,
-            "Полный набор. +8 HP, снимает один стак «Ожога».", heal: 8, removeEffect: "burn_wound"));
+            "Полный набор. +8 HP, снимает «Ожог».", heal: 8, removeEffect: "burn_wound"));
         Add(() => Consumable("chem_sedative", "Седатив", 2, 7,
             "Приглушает страх. +4 менталки, накладывает «Самоуверенность» ×2.",
             mental: 4, applyEffect: "overconfidence", stacks: 2));

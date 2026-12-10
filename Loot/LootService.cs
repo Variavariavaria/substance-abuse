@@ -36,7 +36,9 @@ public static class LootService
             if (GameCore.MetaData.Instance is { } meta)
             {
                 meta.Run.NotesFound++;
+                if (meta.Run.NotesFound >= 3) meta.HasFoundThreeNotesEver = true;
                 if (meta.Run.NotesFound >= 6) meta.Unlock("chronicler");
+                meta.Save();
             }
         }
 

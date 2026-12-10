@@ -284,9 +284,8 @@ public partial class BaseOverlay : Control
     private void Upgrade(BaseStationType station)
     {
         if (_state == null || _player == null) return;
-        _message.Text = BaseService.Upgrade(_state, _player, station, out string message)
-            ? message
-            : message;
+        BaseService.Upgrade(_state, _player, station, out string message);
+        _message.Text = message;
         Rebuild();
     }
 

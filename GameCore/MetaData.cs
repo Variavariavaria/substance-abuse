@@ -62,6 +62,7 @@ public partial class MetaData : Node
     public RunStats Run { get; set; } = new();
     public int DeepestFloorEver { get; set; } = 100;
     public bool HasReached50Ever { get; set; }
+    public bool HasFoundThreeNotesEver { get; set; }
     public HashSet<string> UnlockedAchievements { get; private set; } = new();
 
     public float DifficultyMultiplier => Difficulty switch
@@ -138,9 +139,9 @@ public partial class MetaData : Node
         if (floorNumber <= 90) Unlock("first_descent");
     }
 
-    /// <summary>Видимость секретной кнопки «Встретить его» в главном меню.</summary>
+    /// <summary>Видимость секретной кнопки «Встретить его»: 3 записки в забеге или 50-й этаж.</summary>
     public bool ShouldShowMeetButton =>
-        HasReached50Ever || UnlockedAchievements.Contains("chronicler");
+        HasReached50Ever || HasFoundThreeNotesEver;
 
     public void Save()
     {
@@ -151,6 +152,7 @@ public partial class MetaData : Node
                 Achievements = new List<string>(UnlockedAchievements),
                 DeepestFloorEver = DeepestFloorEver,
                 HasReached50Ever = HasReached50Ever,
+                HasFoundThreeNotesEver = HasFoundThreeNotesEver,
             };
             File.WriteAllText(ProjectSettings.GlobalizePath(SavePath), JsonSerializer.Serialize(dto));
         }
@@ -173,6 +175,7 @@ public partial class MetaData : Node
             UnlockedAchievements = new HashSet<string>(dto.Achievements ?? new List<string>());
             DeepestFloorEver = dto.DeepestFloorEver;
             HasReached50Ever = dto.HasReached50Ever;
+            HasFoundThreeNotesEver = dto.HasFoundThreeNotesEver;
         }
         catch (Exception ex)
         {
@@ -185,5 +188,6 @@ public partial class MetaData : Node
         public List<string>? Achievements { get; set; }
         public int DeepestFloorEver { get; set; } = 100;
         public bool HasReached50Ever { get; set; }
+        public bool HasFoundThreeNotesEver { get; set; }
     }
 }
