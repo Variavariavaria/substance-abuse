@@ -30,6 +30,7 @@ public partial class GameScreen : Control
 	private readonly BaseState _baseState = new();
 
 	private PlayerView _playerView = null!;
+	private PathOverlay _pathOverlay = null!;
 	private List<FloorData> _worldFloors = new();
 	private List<FloorView> _floorViews = new();
 	private (int floor, int index) _currentPlayerPos = (100, 0);
@@ -146,10 +147,18 @@ public partial class GameScreen : Control
 			SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
 			SizeFlagsVertical = SizeFlags.ShrinkBegin,
 		};
-		worldVBox.AddThemeConstantOverride("separation", 20);
+		worldVBox.AddThemeConstantOverride("separation", 40);
 		worldWrapper.AddChild(worldVBox);
 
 		WorldArea = worldVBox;
+
+		_pathOverlay = new PathOverlay
+		{
+			Name = "PathOverlay",
+		};
+		// Под комнатами, чтобы комнаты рендерились поверх.
+		worldWrapper.AddChild(_pathOverlay);
+		worldWrapper.MoveChild(_pathOverlay, 0);
 
 		_toast = UiStyle.Body("");
 		_toast.Visible = false;
@@ -504,6 +513,8 @@ public partial class GameScreen : Control
 				return;
 			}
 			wrapper.CustomMinimumSize = WorldArea.GetCombinedMinimumSize();
+
+			_pathOverlay?.Setup(_worldFloors, _floorViews);
 
 			if (_playerView != null)
 			{

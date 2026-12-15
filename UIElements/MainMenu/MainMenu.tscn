@@ -23,17 +23,6 @@ content_margin_right = 18.0
 content_margin_bottom = 12.0
 texture = SubResource("GradientTexture2D_menu_focus")
 
-[sub_resource type="Gradient" id="Gradient_menu_shade"]
-offsets = PackedFloat32Array(0, 0.55, 1)
-colors = PackedColorArray(0.01, 0.014, 0.01, 0.6, 0.01, 0.014, 0.01, 0.26, 0.01, 0.014, 0.01, 0)
-
-[sub_resource type="GradientTexture2D" id="GradientTexture2D_menu_shade"]
-gradient = SubResource("Gradient_menu_shade")
-width = 256
-height = 2
-fill_from = Vector2(0, 0.5)
-fill_to = Vector2(1, 0.5)
-
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_menu_normal"]
 content_margin_left = 18.0
 content_margin_top = 12.0
@@ -53,6 +42,17 @@ Button/styles/focus = SubResource("StyleBoxTexture_menu_focus")
 Button/styles/hover = SubResource("StyleBoxEmpty_menu_normal")
 Button/styles/normal = SubResource("StyleBoxEmpty_menu_normal")
 Button/styles/pressed = SubResource("StyleBoxEmpty_menu_normal")
+
+[sub_resource type="Gradient" id="Gradient_menu_shade"]
+offsets = PackedFloat32Array(0, 0.55, 1)
+colors = PackedColorArray(0.01, 0.014, 0.01, 0.6, 0.01, 0.014, 0.01, 0.26, 0.01, 0.014, 0.01, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_menu_shade"]
+gradient = SubResource("Gradient_menu_shade")
+width = 256
+height = 2
+fill_from = Vector2(0, 0.5)
+fill_to = Vector2(1, 0.5)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_meet_normal"]
 content_margin_left = 24.0
@@ -121,11 +121,15 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_left = -1.0
+offset_top = 52.0
+offset_right = 1.0
+offset_bottom = -65.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 texture = ExtResource("3_vtyk")
-expand_mode = 3
+expand_mode = 1
 
 [node name="BackgroundTint" type="ColorRect" parent="." unique_id=1430389117]
 layout_mode = 1
@@ -140,10 +144,15 @@ color = Color(0.05, 0.065, 0.045, 0.35)
 [node name="FogOverlay" parent="." unique_id=1571350395 instance=ExtResource("2_fog")]
 layout_mode = 1
 
-[node name="MenuShade" type="TextureRect" parent="."]
+[node name="MenuShade" type="TextureRect" parent="." unique_id=2035484515]
 layout_mode = 1
+anchors_preset = -1
 anchor_right = 0.62
 anchor_bottom = 1.0
+offset_left = 1.0
+offset_top = -18.0
+offset_right = 1.0
+offset_bottom = -18.0
 grow_vertical = 2
 mouse_filter = 2
 texture = SubResource("GradientTexture2D_menu_shade")
