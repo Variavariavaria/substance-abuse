@@ -1,17 +1,6 @@
 [gd_scene format=3 uid="uid://b4jpan4iid76u"]
 
 [ext_resource type="Script" uid="uid://gd03ylc4b4au" path="res://UI/GameScreen.cs" id="1_gamescreen"]
-[ext_resource type="Script" uid="uid://blx86j8hpmtmq" path="res://UI/CursorLight.cs" id="2_6fo5i"]
-
-[sub_resource type="Gradient" id="Gradient_nq85n"]
-interpolation_mode = 2
-colors = PackedColorArray(1, 1, 1, 1, 0, 0, 0, 1)
-
-[sub_resource type="GradientTexture2D" id="GradientTexture2D_rj8w5"]
-gradient = SubResource("Gradient_nq85n")
-fill = 1
-fill_from = Vector2(0.5, 0.5)
-fill_to = Vector2(0.5, 0)
 
 [node name="GameScreen" type="Control" unique_id=1734584862]
 layout_mode = 3
@@ -21,12 +10,3 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_gamescreen")
-
-[node name="PointLight2D" type="PointLight2D" parent="." unique_id=1404734978]
-position = Vector2(4.000061, -1.999939)
-scale = Vector2(45.691402, 42.816406)
-texture = SubResource("GradientTexture2D_rj8w5")
-script = ExtResource("2_6fo5i")
-
-[node name="CanvasModulate" type="CanvasModulate" parent="." unique_id=2006771311]
-color = Color(0.6872147, 0.68721515, 0.6872149, 1)
