@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using Godot;
 using SubstanceAbuse.Combat.Data;
-using SubstanceAbuse.Common;
 using SubstanceAbuse.Loot;
 using SubstanceAbuse.UI;
 
@@ -12,16 +11,6 @@ public partial class RoomView : PanelContainer
 {
 	// Сигнал: "Меня кликнули, вот мой этаж и мой индекс"
 	[Signal] public delegate void RoomClickedEventHandler(int floorNumber, int roomIndex);
-
-	// Особые фоновые текстуры для отдельных типов комнат (остальные используют room_bg из сцены).
-	private static readonly Dictionary<string, string> RoomTexturePaths = new()
-	{
-		["Food_Meatfridge"] = "res://WorldGen/Assets/meat.png",
-		["Food_Diningroom"] = "res://WorldGen/Assets/k1.png",
-		["Food_Greenhouse"] = "res://WorldGen/Assets/greenhouse.png",
-	};
-
-	private static readonly Dictionary<string, Texture2D> RoomTexturesCache = new();
 
 	// Свойства, чтобы комната знала, кто она
 	public int FloorNumber { get; private set; }
@@ -85,7 +74,6 @@ public partial class RoomView : PanelContainer
 		}
 
 		ApplyLabel();
-		ApplyRoomTexture();
 		ApplyVisualState();
 	}
 
@@ -169,27 +157,6 @@ public partial class RoomView : PanelContainer
 
 		if (_enemyLabel != null)
 			_enemyLabel.Text = Enemy == null ? "" : $"☠ {Enemy.EnemyName}";
-	}
-
-	private void ApplyRoomTexture()
-	{
-		if (!RoomTexturePaths.TryGetValue(RoomId, out string? path))
-			return;
-
-		if (!RoomTexturesCache.TryGetValue(path, out Texture2D? texture))
-		{
-			texture = GD.Load<Texture2D>(path);
-			if (texture == null)
-			{
-				GameLog.Error($"RoomView: не удалось загрузить текстуру комнаты {path}");
-				return;
-			}
-
-			RoomTexturesCache[path] = texture;
-		}
-
-		if (GetNodeOrNull<TextureRect>("TextureRect") is { } textureRect)
-			textureRect.Texture = texture;
 	}
 
 	private void ApplyVisualState()
