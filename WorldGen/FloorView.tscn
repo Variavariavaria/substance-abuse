@@ -5,5 +5,5 @@
 [node name="FloorView" type="HBoxContainer" unique_id=1470202208]
 offset_right = 40.0
 offset_bottom = 40.0
-theme_override_constants/separation = 10
+theme_override_constants/separation = 14
 script = ExtResource("1_qu7au")

@@ -15,6 +15,8 @@ public partial class Core : Node
 	public GameStateManager State => GetNode<GameStateManager>("/root/GameStateManager");
 	public EventBus Bus => GetNode<EventBus>("/root/EventBus");
 
+	private CanvasLayer? _screenFxLayer;
+
 	public override void _Ready()
 	{
 		Instance = this;
