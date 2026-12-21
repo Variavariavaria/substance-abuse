@@ -1,5 +1,4 @@
 #nullable enable
-using System;
 using System.Collections.Generic;
 using Godot;
 using SubstanceAbuse.Combat.Data;
@@ -23,16 +22,6 @@ public partial class RoomView : PanelContainer
 	};
 
 	private static readonly Dictionary<string, Texture2D> RoomTexturesCache = new();
-
-	// Случайная тускло-красная обводка, полностью содержащая комнату.
-	// Этот же цвет используется для точек/линий путей между комнатами.
-	public static readonly Color OutlineColor = new(0.58f, 0.16f, 0.16f, 1f);
-	private const float OutlineRegenInterval = 0.25f;
-	private const float OutlineRegenChance = 0.5f;
-
-	private Vector2[] _outlineQuad = Array.Empty<Vector2>();
-	private float _regenTimer;
-	private readonly Random _outlineRng = new();
 
 	// Свойства, чтобы комната знала, кто она
 	public int FloorNumber { get; private set; }
@@ -76,10 +65,6 @@ public partial class RoomView : PanelContainer
 		// ВАЖНО: Разрешаем узлу ловить клики мыши
 		MouseFilter = MouseFilterEnum.Stop;
 		ApplyVisualState();
-
-		Resized += OnRoomResized;
-		// Генерация на следующий кадр, когда известен реальный размер после layout.
-		CallDeferred(nameof(EnsureOutlineGenerated));
 	}
 
 	public void Setup(string roomId, int floorNumber, int roomIndex)
@@ -102,7 +87,6 @@ public partial class RoomView : PanelContainer
 		ApplyLabel();
 		ApplyRoomTexture();
 		ApplyVisualState();
-		EnsureOutlineGenerated();
 	}
 
 	/// <summary>Показывает или убирает противника в комнате.</summary>
@@ -215,8 +199,41 @@ public partial class RoomView : PanelContainer
 		Color border = UiStyle.BorderSubtle;
 		Color tint = Colors.White;
 
+		if (IsBase)
+		{
+			border = UiStyle.RoomBaseBorder;
+			tint = new Color(0.85f, 1f, 0.9f);
+		}
+		else if (IsStairs)
+		{
+			border = UiStyle.BorderSubtle;
+			tint = new Color(0.72f, 0.8f, 0.92f);
+		}
+		else if (IsBoss)
+		{
+			border = UiStyle.RoomBossBorder;
+			tint = new Color(0.95f, 0.8f, 0.95f);
+		}
+
+		if (HasEnemy)
+		{
+			border = UiStyle.BorderDanger;
+			tint = new Color(1f, 0.82f, 0.82f);
+		}
+		else if (HasUnlootedContainers)
+		{
+			border = UiStyle.RoomLootBorder;
+			tint = new Color(1f, 0.95f, 0.82f);
+		}
+
+		if (HasTrader && !HasEnemy)
+		{
+			border = UiStyle.RoomBaseBorder;
+			tint = new Color(0.85f, 1f, 0.95f);
+		}
+
 		int borderWidth = 1;
-		if (IsPlayerCurrent) 
+		if (IsPlayerCurrent)
 		{
 			border = UiStyle.BorderAccent;
 			borderWidth = 2;
@@ -256,74 +273,5 @@ public partial class RoomView : PanelContainer
 	public void SetAsWide()
 	{
 		CustomMinimumSize = new Vector2(480, 100);
-		EnsureOutlineGenerated();
-	}
-
-	public override void _Process(double delta)
-	{
-		if (RoomId == "Empty") return;
-
-		_regenTimer += (float)delta;
-		if (_regenTimer < OutlineRegenInterval) return;
-		_regenTimer = 0f;
-
-		// Каждые 0.25 с с шансом 50% перегенерируем обводку.
-		if (_outlineRng.NextDouble() < OutlineRegenChance)
-			RegenerateOutline();
-	}
-
-	public override void _Draw()
-	{
-		if (RoomId == "Empty" || _outlineQuad.Length != 4) return;
-
-		// Заливаем четырёхугольник тем же тускло-красным цветом.
-		DrawColoredPolygon(_outlineQuad, OutlineColor);
-	}
-
-	private void OnRoomResized()
-	{
-		if (RoomId == "Empty") return;
-		RegenerateOutline();
-	}
-
-	private void EnsureOutlineGenerated()
-	{
-		if (RoomId == "Empty" || _outlineQuad.Length == 4) return;
-		RegenerateOutline();
-	}
-
-	/// <summary>
-	/// Генерирует случайный четырёхугольник в локальных координатах комнаты.
-	/// Каждый угол привязан к соответствующему углу комнаты:
-	/// ЛВ - слева/сверху от ЛВ угла комнаты, ПВ - справа/сверху, и т.д.
-	/// Такой четырёхугольник всегда полностью содержит комнату.
-	/// </summary>
-	private void RegenerateOutline()
-	{
-		Vector2 size = Size;
-		if (size.X <= 1f || size.Y <= 1f)
-		{
-			_outlineQuad = Array.Empty<Vector2>();
-			return;
-		}
-
-		float minPad = 4f;
-		float maxPadX = MathF.Max(minPad + 2f, size.X * 0.11f);
-		float maxPadY = MathF.Max(minPad + 2f, size.Y * 0.14f);
-
-		// Углы генерируются относительно углов комнаты (0,0), (W,0), (W,H), (0,H).
-		var topLeft = new Vector2(-RandRange(minPad, maxPadX), -RandRange(minPad, maxPadY));
-		var topRight = new Vector2(size.X + RandRange(minPad, maxPadX), -RandRange(minPad, maxPadY));
-		var bottomRight = new Vector2(size.X + RandRange(minPad, maxPadX), size.Y + RandRange(minPad, maxPadY));
-		var bottomLeft = new Vector2(-RandRange(minPad, maxPadX), size.Y + RandRange(minPad, maxPadY));
-
-		_outlineQuad = new[] { topLeft, topRight, bottomRight, bottomLeft };
-		QueueRedraw();
-	}
-
-	private float RandRange(float min, float max)
-	{
-		if (max <= min) return min;
-		return (float)(_outlineRng.NextDouble() * (max - min) + min);
 	}
 }

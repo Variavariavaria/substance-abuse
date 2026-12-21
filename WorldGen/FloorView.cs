@@ -17,7 +17,7 @@ public partial class FloorView : HBoxContainer
 	public override void _Ready()
 	{
 		Alignment = AlignmentMode.Center;
-		AddThemeConstantOverride("separation", 50);
+		AddThemeConstantOverride("separation", 10);
 	}
 
 	public void Setup(FloorData? data)
