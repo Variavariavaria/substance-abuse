@@ -17,6 +17,9 @@ public partial class BaseHubPanel : Control
     public event Action<int>? TravelRequested;
     public event Action? Changed;
 
+    /// <summary>Текущий этаж игрока (для отключения кнопки «На базу» на 100-м).</summary>
+    public int CurrentFloor { get; set; } = 100;
+
     private static readonly Color HaveColor = Color.FromHtml("#78ad7e");
     private static readonly Color MissingColor = UiStyle.DangerText;
 
@@ -328,11 +331,15 @@ public partial class BaseHubPanel : Control
 
         _content.AddChild(UiStyle.SectionHeader("Разбор предметов"));
 
-        var salvageable = _player.Inventory
+        var grouped = _player.Inventory
             .Where(item => BaseActions.GetSalvageYield(item).Count > 0)
+            .GroupBy(item => item.ItemID)
+            .Select(group => (Item: group.First(), Count: group.Count()))
+            .OrderByDescending(pair => pair.Item.Rarity)
+            .ThenBy(pair => pair.Item.ItemName, StringComparer.Ordinal)
             .ToList();
 
-        if (salvageable.Count == 0)
+        if (grouped.Count == 0)
         {
             var none = UiStyle.Small("Нет предметов для разбора.", UiStyle.MutedText);
             none.AddThemeFontSizeOverride("font_size", 12);
@@ -340,11 +347,11 @@ public partial class BaseHubPanel : Control
             return;
         }
 
-        foreach (ItemData item in salvageable)
-            _content.AddChild(BuildSalvageCard(item));
+        foreach ((ItemData item, int count) in grouped)
+            _content.AddChild(BuildSalvageCard(item, count));
     }
 
-    private Control BuildSalvageCard(ItemData item)
+    private Control BuildSalvageCard(ItemData item, int count)
     {
         IReadOnlyList<ResourceCost> yields = BaseActions.GetSalvageYield(item);
 
@@ -364,7 +371,8 @@ public partial class BaseHubPanel : Control
         texts.MouseFilter = MouseFilterEnum.Ignore;
         row.AddChild(texts);
 
-        var name = UiStyle.Body(item.ItemName);
+        string titleText = count > 1 ? $"{item.ItemName} ×{count}" : item.ItemName;
+        var name = UiStyle.Body(titleText);
         name.AddThemeFontSizeOverride("font_size", 13);
         name.AddThemeColorOverride("font_color", UiStyle.RarityColor(item.Rarity));
         texts.AddChild(name);
@@ -377,7 +385,7 @@ public partial class BaseHubPanel : Control
         texts.AddChild(sub);
 
         row.AddChild(ActionButton("Разобрать", true, null, () => SalvageItem(item),
-            $"Разобрать «{item.ItemName}»"));
+            $"Разобрать одну штуку: «{item.ItemName}» (в наличии {count})"));
 
         return card;
     }
@@ -716,7 +724,12 @@ public partial class BaseHubPanel : Control
         flow.AddThemeConstantOverride("v_separation", 4);
         box.AddChild(flow);
 
-        flow.AddChild(NavButton("На базу (100)", 100, "Вернуться на базу игрока"));
+        bool onBase = CurrentFloor == 100;
+        Button baseBtn = NavButton(onBase ? "Вы здесь (100)" : "На базу (100)", 100,
+            onBase ? "Вы уже на базе игрока" : "Вернуться на базу игрока");
+        baseBtn.Disabled = onBase;
+        if (onBase) baseBtn.Modulate = new Color(1f, 1f, 1f, 0.55f);
+        flow.AddChild(baseBtn);
 
         IReadOnlyList<int> floors = BaseActions.GetElevatorFloors(_state);
         if (floors.Count == 0)

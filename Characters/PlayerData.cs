@@ -75,6 +75,9 @@ public class PlayerData
 	public int SanityPointsCurrent { get; private set; } = 5;
 	public int SanityPointsMax { get; private set; } = 5;
 
+	/// <summary>Жетоны — валюта торговца.</summary>
+	public int Tokens { get; private set; } = 0;
+
 	public NotebookData Notebook { get; } = new();
 
 	// ---- Боевые действия и эффекты ----
@@ -348,7 +351,71 @@ public class PlayerData
 		return true;
 	});
 
+	// ---- Жетоны (валюта торговца) ----
+	public bool AddTokens(int amount) => Safe(() =>
+	{
+		if (amount <= 0)
+		{
+			GameLog.Warn($"Некорректное начисление жетонов: {amount}");
+			return false;
+		}
+
+		Tokens += amount;
+		GameLog.Info($"Получено жетонов: +{amount} (всего {Tokens})");
+		StatsChanged?.Invoke();
+		return true;
+	});
+
+	public bool TrySpendTokens(int amount) => Safe(() =>
+	{
+		if (amount <= 0)
+		{
+			GameLog.Warn($"Некорректная трата жетонов: {amount}");
+			return false;
+		}
+
+		if (Tokens < amount)
+		{
+			GameLog.Warn($"Не хватает жетонов: нужно {amount}, есть {Tokens}");
+			return false;
+		}
+
+		Tokens -= amount;
+		GameLog.Info($"Потрачено жетонов: {amount} (осталось {Tokens})");
+		StatsChanged?.Invoke();
+		return true;
+	});
+
 	// ---- Боевые действия ----
+	/// <summary>
+	/// Пересобирает изученные действия по уровням параметров (детерминированно, без RNG).
+	/// Используется при загрузке сохранений, чтобы действия не терялись.
+	/// </summary>
+	public void RebuildLearnedActionsFromStats()
+	{
+		_actions.Clear();
+		foreach (ActionData action in CombatCatalog.AllActions.Where(a => a.Category == ActionCategory.Basic))
+			_actions.Add(action);
+
+		void LearnFrom(ActionCategory category, int count)
+		{
+			int learned = 0;
+			foreach (ActionData action in CombatCatalog.AllActions.Where(a => a.Category == category))
+			{
+				if (learned >= count) break;
+				if (_actions.Any(a => a.ActionId == action.ActionId)) continue;
+				_actions.Add(action);
+				learned++;
+			}
+		}
+
+		LearnFrom(ActionCategory.Dedication, Math.Max(0, Dedication));
+		LearnFrom(ActionCategory.Aspiration, Math.Max(0, Aspiration));
+		LearnFrom(ActionCategory.Negotiation, Math.Max(0, Negotiation));
+		LearnFrom(ActionCategory.Reservation, Math.Max(0, Reservation));
+		ActionsChanged?.Invoke();
+	}
+
 	public bool LearnAction(ActionData? action) => Safe(() =>
 	{
 		if (action == null || string.IsNullOrWhiteSpace(action.ActionId))
@@ -513,7 +580,9 @@ public class PlayerData
 		int healthCurrent, int healthMax, int staminaCurrent, int staminaMax,
 		int sanityCurrent, int sanityMax,
 		IEnumerable<string>? inventoryItemIds, string? weaponItemId, string? armorItemId,
-		IEnumerable<(string effectId, int stacks)>? effects)
+		IEnumerable<(string effectId, int stacks)>? effects,
+		int tokens = 0,
+		IEnumerable<string>? actionIds = null)
 	{
 		try
 		{
@@ -526,6 +595,42 @@ public class PlayerData
 			Negotiation = Math.Max(0, negotiation);
 			Reservation = Math.Max(0, reservation);
 			DamageMod = damageMod > 0 ? damageMod : 1.0;
+			Tokens = Math.Max(0, tokens);
+
+			// Действия: сначала по сохранённым ID, затем добираем по уровням параметров.
+			_actions.Clear();
+			foreach (ActionData action in CombatCatalog.AllActions.Where(a => a.Category == ActionCategory.Basic))
+				_actions.Add(action);
+
+			if (actionIds != null)
+			{
+				foreach (string actionId in actionIds)
+				{
+					ActionData? action = CombatCatalog.TryGetAction(actionId);
+					if (action != null && !_actions.Any(a => a.ActionId == action.ActionId))
+						_actions.Add(action);
+				}
+			}
+
+			// Гарантированная синхронизация: если действий категорий меньше, чем уровней параметров,
+			// добираем недостающие детерминированно.
+			void EnsureCategory(ActionCategory category, int count)
+			{
+				int have = _actions.Count(a => a.Category == category);
+				if (have >= count) return;
+				foreach (ActionData action in CombatCatalog.AllActions.Where(a => a.Category == category))
+				{
+					if (have >= count) break;
+					if (_actions.Any(a => a.ActionId == action.ActionId)) continue;
+					_actions.Add(action);
+					have++;
+				}
+			}
+
+			EnsureCategory(ActionCategory.Dedication, Math.Max(0, Dedication));
+			EnsureCategory(ActionCategory.Aspiration, Math.Max(0, Aspiration));
+			EnsureCategory(ActionCategory.Negotiation, Math.Max(0, Negotiation));
+			EnsureCategory(ActionCategory.Reservation, Math.Max(0, Reservation));
 
 			HealthPointsMax = Math.Max(1, healthMax);
 			StaminaMax = Math.Max(0, staminaMax);
@@ -561,11 +666,12 @@ public class PlayerData
 
 			ClampToEffectiveMax();
 			GameLog.Info($"PlayerData.RestoreFromSave: ур. {Level}, XP {XP}/{XPtoLVLup}, " +
-			             $"предметов {_inventory.Count}, эффектов {_effects.Count}");
+			             $"предметов {_inventory.Count}, действий {_actions.Count}, эффектов {_effects.Count}, жетонов {Tokens}");
 			StatsChanged?.Invoke();
 			InventoryChanged?.Invoke();
 			EquipmentChanged?.Invoke();
 			EffectsChanged?.Invoke();
+			ActionsChanged?.Invoke();
 		}
 		catch (Exception ex)
 		{
