@@ -102,6 +102,12 @@ public class PlayerData
 	public event Action? ActionsChanged;
 	public event Action? EffectsChanged;
 
+	/// <summary>Использован расходник (для тоста UI).</summary>
+	public event Action<ConsumableData>? ItemUsed;
+
+	/// <summary>Повышение уровня (аргумент — новый уровень).</summary>
+	public event Action<int>? LevelUp;
+
 	// ---- Опыт и уровни ----
 	/// <summary>Выдаёт опыт. После выдачи повышает уровень столько раз, сколько нужно.</summary>
 	public void GiveXP(int amount)
@@ -128,6 +134,8 @@ public class PlayerData
 			GameLog.Info($"Получено {amount} XP. Уровень {Level}, XP {XP}/{XPtoLVLup}, очков улучшений {UpgradePoints}"
 						 + (gained > 0 ? $" (+{gained} ур.)" : ""));
 			StatsChanged?.Invoke();
+			for (int i = 0; i < gained; i++)
+				LevelUp?.Invoke(Level - gained + i + 1);
 			return true;
 		});
 	}
@@ -363,6 +371,51 @@ public class PlayerData
 
 		LearnAction(pool[_roll(0, pool.Count - 1)]);
 	}
+
+	// ---- Использование расходников ----
+	/// <summary>Применяет расходник из инвентаря: удаляет 1 экземпляр и меняет параметры. Исключений наружу не бросает.</summary>
+	public bool UseItem(ItemData? item) => Safe(() =>
+	{
+		if (item is not ConsumableData consumable)
+		{
+			GameLog.Warn($"'{item?.ItemName}' не расходник");
+			return false;
+		}
+
+		int index = _inventory.FindIndex(i => ReferenceEquals(i, item) || i.ItemID == item.ItemID);
+		if (index < 0)
+		{
+			GameLog.Warn($"Расходника '{item.ItemName}' нет в инвентаре");
+			return false;
+		}
+
+		_inventory.RemoveAt(index);
+
+		if (consumable.HealthDelta != 0)
+		{
+			int next = HealthPointsCurrent + consumable.HealthDelta;
+			// Отрицательное значение не убивает вне боя: здоровье не опускается ниже 1.
+			next = consumable.HealthDelta < 0 ? Math.Max(1, next) : next;
+			HealthPointsCurrent = Math.Clamp(next, 0, EffectiveHealthMax);
+		}
+
+		if (consumable.StaminaDelta != 0)
+			StaminaCurrent = Math.Clamp(StaminaCurrent + consumable.StaminaDelta, 0, EffectiveStaminaMax);
+
+		if (consumable.SanityDelta != 0)
+			SanityPointsCurrent = Math.Clamp(SanityPointsCurrent + consumable.SanityDelta, 0, SanityPointsMax);
+
+		if (consumable.XpGain > 0)
+			GiveXP(consumable.XpGain);
+
+		string detail = string.IsNullOrWhiteSpace(consumable.UseMessage) ? "" : $" ({consumable.UseMessage})";
+		GameLog.Info($"Использован расходник: {item.ItemName}{detail}");
+		InventoryChanged?.Invoke();
+		StatsChanged?.Invoke();
+		EffectsChanged?.Invoke();
+		ItemUsed?.Invoke(consumable);
+		return true;
+	});
 
 	// ---- Эффекты ----
 	public bool AddEffect(EffectData? effect, int stacks) => Safe(() =>

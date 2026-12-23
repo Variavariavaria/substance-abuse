@@ -1,4 +1,5 @@
 #nullable enable
+using System;
 using System.Collections.Generic;
 using Godot;
 using SubstanceAbuse.Items;
@@ -381,6 +382,57 @@ public static class UiStyle
 		return fallback.Replace('_', ' ');
 	}
 
+	/// <summary>Короткий тег категории ресурса (для инвентаря и окна обыска).</summary>
+	public static string CategoryTag(ItemCategory category) => category switch
+	{
+		ItemCategory.Junk => "ХЛА",
+		ItemCategory.Textile => "ТЕК",
+		ItemCategory.Simple => "ПРО",
+		ItemCategory.Electric => "ЭЛЕ",
+		ItemCategory.Food => "ЕДА",
+		ItemCategory.Medical => "МЕД",
+		ItemCategory.Chemical => "ХИМ",
+		ItemCategory.Valuable => "ЦЕН",
+		_ => "—",
+	};
+
+	/// <summary>Полное название категории ресурса.</summary>
+	public static string CategoryName(ItemCategory category) => category switch
+	{
+		ItemCategory.Junk => "Хлам",
+		ItemCategory.Textile => "Текстиль",
+		ItemCategory.Simple => "Простые компоненты",
+		ItemCategory.Electric => "Электрические компоненты",
+		ItemCategory.Food => "Еда",
+		ItemCategory.Medical => "Медикаменты",
+		ItemCategory.Chemical => "Химия",
+		ItemCategory.Valuable => "Ценности",
+		_ => category.ToString(),
+	};
+
+	/// <summary>Краткая сводка предмета: «+4 HP», «Урон: 2–5», «Защита: +1».</summary>
+	public static string DescribeItem(ItemData? item) => item switch
+	{
+		null => "",
+		WeaponData weapon => Text.WeaponDamage(weapon),
+		ArmorData armor => Text.ArmorDefence(armor),
+		ConsumableData consumable => DescribeConsumable(consumable),
+		_ => item.Description,
+	};
+
+	/// <summary>Сводка эффекта расходника: «+4 HP», «+5 стам., −1 SP», «+12 XP».</summary>
+	public static string DescribeConsumable(ConsumableData item)
+	{
+		var parts = new List<string>();
+		if (item.HealthDelta != 0) parts.Add($"{Signed(item.HealthDelta)} HP");
+		if (item.StaminaDelta != 0) parts.Add($"{Signed(item.StaminaDelta)} стам.");
+		if (item.SanityDelta != 0) parts.Add($"{Signed(item.SanityDelta)} SP");
+		if (item.XpGain != 0) parts.Add($"{Signed(item.XpGain)} XP");
+		return parts.Count == 0 ? "Без эффекта" : string.Join(", ", parts);
+	}
+
+	private static string Signed(int value) => value > 0 ? $"+{value}" : $"−{Math.Abs(value)}";
+
 	public static class Text
 	{
 		public const string Character = "Персонаж";
@@ -406,7 +458,26 @@ public static class UiStyle
 
 		public const string Equip = "Экипировать";
 		public const string Unequip = "Снять";
+		public const string Use = "Использовать";
 		public const string Empty = "Пусто";
+		public const string Loot = "Обыскать";
+		public const string Take = "Взять";
+		public const string TakeAll = "Взять всё";
+		public const string Read = "Прочитать";
+		public const string Close = "Закрыть";
+		public const string CloseEsc = "Закрыть (Esc)";
+		public const string LootTitle = "Обыск";
+		public const string Unsearched = "Не осмотрено";
+		public const string Opened = "Открыто";
+		public const string Searched = "Пусто";
+		public const string NothingLeft = "В комнате больше ничего нет.";
+		public const string NothingValuable = "Ничего ценного";
+		public const string LootSectionTitle = "Добыча:";
+		public const string SearchRoom = "Обыскать комнату";
+		public const string FilterAll = "Все";
+		public const string FilterEquipment = "Снаряж.";
+		public const string FilterConsumables = "Расход.";
+		public const string FilterResources = "Ресурсы";
 		public const string NotebookPlaceholder = "Запишите что-нибудь…";
 		public const string PreviousPage = "‹";
 		public const string NextPage = "›";

@@ -29,16 +29,34 @@ public static class DevSeed
         return player;
     }
 
-    private static ItemData[] CreateItems() => new ItemData[]
+    private static ItemData[] CreateItems()
     {
-        new WeaponData { ItemID = "weapon_rusty_knife", ItemName = "Ржавый нож", Rarity = 0, MinDamage = 1, MaxDamage = 3 },
-        new ArmorData { ItemID = "armor_padded_jacket", ItemName = "Ватник", Rarity = 0, DefenceMod = 1 },
-        new ItemData { ItemID = "junk_tin_can", ItemName = "Консервная банка", Rarity = 0 },
-        new ItemData { ItemID = "med_syringe", ItemName = "Шприц", Rarity = 1 },
-        new WeaponData { ItemID = "weapon_crowbar", ItemName = "Монтировка", Rarity = 1, MinDamage = 2, MaxDamage = 5 },
-        new ItemData { ItemID = "jewel_gold_ring", ItemName = "Золотое кольцо", Rarity = 3 },
-        new ArmorData { ItemID = "armor_riot_vest", ItemName = "Бронежилет", Rarity = 2, DefenceMod = 3 },
-    };
+        // Смесь из каталога: оружие, броня, расходники и компоненты (для F2 и стартового набора).
+        string[] ids =
+        {
+            "weapon_rusty_knife",
+            "armor_padded_jacket",
+            "weapon_crowbar",
+            "med_bandage",
+            "food_canned_meat",
+            "comp_planks",
+            "med_stimulant_syringe",
+            "food_dry_ration",
+            "comp_wiring",
+            "armor_leather_jacket",
+            "chem_strange_ampoule",
+            "val_resident_token",
+        };
+
+        var items = new System.Collections.Generic.List<ItemData>();
+        foreach (string id in ids)
+        {
+            ItemData? item = ItemCatalog.ById(id);
+            if (item != null) items.Add(item);
+        }
+
+        return items.ToArray();
+    }
 
     private static NoteData[] CreateNotes() => new NoteData[]
     {
