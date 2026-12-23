@@ -22,7 +22,7 @@ public static class BalanceSim
         Tank
     }
 
-    private const int FightsPerRole = 12;
+    private const int FightsPerRole = 40;
     private const int MaxTurnsGuard = 300;
 
     private sealed class Scenario
@@ -74,6 +74,33 @@ public static class BalanceSim
                 WeaponId = "weapon_fire_axe", ArmorId = "armor_fire_robe",
                 Consumables = new[] { "med_painkiller", "med_sedative", "food_clean_water" } },
     };
+
+    /// <summary>Проверка конфигурации симулятора для ReleaseSelfTest: сценарии, снаряжение, размер выборки.</summary>
+    public static bool ValidateForTest(out string summary)
+    {
+        var problems = new List<string>();
+        if (Scenarios.Length != 11) problems.Add($"scenarios={Scenarios.Length}");
+        foreach (Scenario scenario in Scenarios)
+        {
+            EnemyData enemy = CombatCatalog.CreateEnemyById(scenario.EnemyId);
+            if (enemy.EnemyId != scenario.EnemyId || enemy.Actions.Count == 0)
+                problems.Add($"enemy={scenario.EnemyId}");
+            if (scenario.HeroLevel < 1 || scenario.HeroLevel > 25)
+                problems.Add($"level={scenario.EnemyId}:{scenario.HeroLevel}");
+            if (ItemCatalog.ById(scenario.WeaponId) is not WeaponData)
+                problems.Add($"weapon={scenario.EnemyId}:{scenario.WeaponId}");
+            if (ItemCatalog.ById(scenario.ArmorId) is not ArmorData)
+                problems.Add($"armor={scenario.EnemyId}:{scenario.ArmorId}");
+            foreach (string consumableId in scenario.Consumables)
+            {
+                if (ItemCatalog.ById(consumableId) is not ConsumableData)
+                    problems.Add($"consumable={scenario.EnemyId}:{consumableId}");
+            }
+        }
+
+        summary = $"scenarios={Scenarios.Length}, fightsPerRole={FightsPerRole}, fightsPerDifficulty={Scenarios.Length * FightsPerRole * 3}";
+        return problems.Count == 0;
+    }
 
     public static void Run()
     {

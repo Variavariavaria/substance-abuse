@@ -41,6 +41,23 @@ public partial class ToastBanner : PanelContainer
         AddChild(_label);
     }
 
+    private bool _combatMode;
+
+    /// <summary>В бою: нижняя граница журнала в координатах родителя (0 — авто-позиция).</summary>
+    public float CombatBottomY { get; set; }
+
+    /// <summary>Во время боя тост смещается ниже шапки к нижнему краю журнала, не закрывая инициативу и карточки.</summary>
+    public bool CombatMode
+    {
+        get => _combatMode;
+        set
+        {
+            if (_combatMode == value) return;
+            _combatMode = value;
+            if (IsInsideTree()) Reposition();
+        }
+    }
+
     /// <summary>Показывает сообщение: если текущее совпадает — продлевает, иначе ставит в очередь.</summary>
     public void ShowMessage(string message)
     {
@@ -114,7 +131,23 @@ public partial class ToastBanner : PanelContainer
         if (GetParent() is not Control parent) return;
         Vector2 min = GetCombinedMinimumSize();
         Size = min;
-        // Верхний центр правой области: под шапкой мира, не задевает кнопки модальных окон.
-        Position = new Vector2(Mathf.Max(0f, (parent.Size.X - min.X) / 2f), Margin);
+        // Вне боя — верхний центр правой области (под шапкой мира, не задевает модалки).
+        // В бою — у нижнего края журнала: бейдж инициативы и полосы врага остаются открытыми.
+        float y = Margin;
+        if (_combatMode && parent.Size.Y > min.Y + Margin * 2f)
+        {
+            if (CombatBottomY > 0f)
+            {
+                y = Mathf.Clamp(CombatBottomY - min.Y - 6f, Margin, parent.Size.Y - min.Y - Margin);
+            }
+            else
+            {
+                float combatY = parent.Size.Y * 0.50f;
+                float maxY = Mathf.Max(Margin, parent.Size.Y - min.Y - 156f);
+                y = Mathf.Clamp(combatY, Margin, maxY);
+            }
+        }
+
+        Position = new Vector2(Mathf.Max(0f, (parent.Size.X - min.X) / 2f), y);
     }
 }

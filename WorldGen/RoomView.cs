@@ -336,6 +336,12 @@ public partial class RoomView : PanelContainer
 		if (HasTrader && !HasEnemy) border = Color.FromHtml(TraderAmberBorder);
 
 		int width = IsBoss && HasEnemy ? 2 : 1;
+		if (HasTrader && !HasEnemy)
+		{
+			border = Color.FromHtml(TraderAmberBorder);
+			width = 2;
+		}
+
 		if (IsPlayerCurrent)
 		{
 			border = UiStyle.BorderAccent;
