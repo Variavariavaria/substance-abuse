@@ -19,6 +19,11 @@ public partial class CombatOverlay : Control
     public event Action? MainMenuRequested;
 
     private const double EnemyTurnDelay = 0.35;
+    private const string ColorAccent = "#c4be8e";
+    private const string ColorDamage = "#cf6a6a";
+    private const string ColorRestore = "#78ad7e";
+    private const string ColorEffect = "#a58bc4";
+    private const string ColorNeutral = "#d4d2c6";
 
     private static readonly Regex DamageRegex = new(@"наносит (\d+)", RegexOptions.Compiled);
     private static readonly Regex RestoreRegex = new(@"(\+\d+ (?:стам|HP|SP)|восстанов)", RegexOptions.Compiled);
@@ -43,7 +48,8 @@ public partial class CombatOverlay : Control
     private Label _sanityValue = null!;
     private RichTextLabel _journal = null!;
     private GridContainer _actionsPanel = null!;
-    private VBoxContainer _resultPanel = null!;
+    private Label _actionsTitle = null!;
+    private PanelContainer _resultCard = null!;
     private Label _resultLabel = null!;
     private Button _continueButton = null!;
     private Button _baseButton = null!;
@@ -94,12 +100,39 @@ public partial class CombatOverlay : Control
 
     private void BuildUi()
     {
-        // Плотный непрозрачный фон: карта и комнаты не должны просвечивать сквозь текст.
+        // Полностью непрозрачный фон: карта под окном боя не должна просвечивать.
         var backdrop = new PanelContainer();
         backdrop.AddThemeStyleboxOverride(
-            "panel", UiStyle.CreateCardStyle(UiStyle.CombatBackdrop, UiStyle.BorderSubtle, 16, 14, 0));
+            "panel", UiStyle.CreateCardStyle(UiStyle.CombatBackdrop, UiStyle.BorderSubtle, 0, 0, 0));
         AddChild(backdrop);
         backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+        // Деликатный туман поверх фона, но под карточками.
+        try
+        {
+            var fogScene = GD.Load<PackedScene>("res://UIElements/Effects/FogOverlay.tscn");
+            if (fogScene != null)
+            {
+                Control fog = fogScene.Instantiate<Control>();
+                fog.Name = "CombatFog";
+                fog.MouseFilter = MouseFilterEnum.Ignore;
+                fog.Modulate = new Color(1f, 1f, 1f, 0.25f);
+                AddChild(fog);
+                fog.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+            }
+        }
+        catch (Exception ex)
+        {
+            GameLog.Error(ex);
+        }
+
+        var margin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
+        margin.AddThemeConstantOverride("margin_left", 16);
+        margin.AddThemeConstantOverride("margin_right", 16);
+        margin.AddThemeConstantOverride("margin_top", 12);
+        margin.AddThemeConstantOverride("margin_bottom", 12);
+        AddChild(margin);
+        margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
         var root = new VBoxContainer
         {
@@ -107,46 +140,63 @@ public partial class CombatOverlay : Control
             SizeFlagsVertical = SizeFlags.ExpandFill,
         };
         root.AddThemeConstantOverride("separation", 8);
-        backdrop.AddChild(root);
+        margin.AddChild(root);
 
         root.AddChild(BuildHeaderRow());
         root.AddChild(BuildEnemyCard());
+        root.AddChild(UiStyle.SectionHeader(UiStyle.Text.JournalTitle));
         root.AddChild(BuildJournal());
+        _actionsTitle = UiStyle.SectionHeader(UiStyle.Text.ActionsTitle);
+        root.AddChild(_actionsTitle);
+
         _actionsPanel = new GridContainer
         {
             Columns = 2,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
         };
-        _actionsPanel.AddThemeConstantOverride("h_separation", 8);
-        _actionsPanel.AddThemeConstantOverride("v_separation", 6);
+        _actionsPanel.AddThemeConstantOverride("h_separation", 10);
+        _actionsPanel.AddThemeConstantOverride("v_separation", 10);
         root.AddChild(_actionsPanel);
 
-        _resultPanel = new VBoxContainer
+        _resultCard = new PanelContainer
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             Visible = false,
         };
-        _resultPanel.AddThemeConstantOverride("separation", 6);
-        root.AddChild(_resultPanel);
+        _resultCard.AddThemeStyleboxOverride("panel",
+            UiStyle.CreateCardStyle(UiStyle.CardBackground, UiStyle.BorderAccent, 12, 10));
+        root.AddChild(_resultCard);
+
+        var resultBox = new VBoxContainer();
+        resultBox.AddThemeConstantOverride("separation", 8);
+        _resultCard.AddChild(resultBox);
 
         _resultLabel = UiStyle.Header("");
         _resultLabel.HorizontalAlignment = HorizontalAlignment.Center;
-        _resultPanel.AddChild(_resultLabel);
+        resultBox.AddChild(_resultLabel);
 
-        _continueButton = new Button { Text = "Продолжить" };
+        var resultButtons = new HBoxContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            Alignment = BoxContainer.AlignmentMode.Center,
+        };
+        resultButtons.AddThemeConstantOverride("separation", 8);
+        resultBox.AddChild(resultButtons);
+
+        _continueButton = new Button { Text = "Продолжить", CustomMinimumSize = new Vector2(150, 34) };
         UiStyle.ApplyButtonTheme(_continueButton, UiStyle.BorderAccent);
         _continueButton.Pressed += () => ContinueRequested?.Invoke();
-        _resultPanel.AddChild(_continueButton);
+        resultButtons.AddChild(_continueButton);
 
-        _baseButton = new Button { Text = "Вернуться на базу (этаж 100)" };
+        _baseButton = new Button { Text = "Вернуться на базу", CustomMinimumSize = new Vector2(180, 34) };
         UiStyle.ApplyButtonTheme(_baseButton, UiStyle.BorderAccent);
         _baseButton.Pressed += () => ReturnToBaseRequested?.Invoke();
-        _resultPanel.AddChild(_baseButton);
+        resultButtons.AddChild(_baseButton);
 
-        _menuButton = new Button { Text = "В главное меню" };
+        _menuButton = new Button { Text = "В главное меню", CustomMinimumSize = new Vector2(160, 34) };
         UiStyle.ApplyButtonTheme(_menuButton);
         _menuButton.Pressed += () => MainMenuRequested?.Invoke();
-        _resultPanel.AddChild(_menuButton);
+        resultButtons.AddChild(_menuButton);
     }
 
     private Control BuildHeaderRow()
@@ -154,8 +204,8 @@ public partial class CombatOverlay : Control
         var row = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         row.AddThemeConstantOverride("separation", 8);
 
-        _header = UiStyle.Header("БОЙ • Раунд 1");
-        _header.AddThemeFontSizeOverride("font_size", UiStyle.HeaderFontSize + 2);
+        _header = UiStyle.Header("БОЙ · Раунд 1");
+        _header.AddThemeFontSizeOverride("font_size", 18);
         _header.AddThemeColorOverride("font_color", UiStyle.Accent);
         _header.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _header.VerticalAlignment = VerticalAlignment.Center;
@@ -163,11 +213,15 @@ public partial class CombatOverlay : Control
 
         _initiativeBadge = new PanelContainer();
         _initiativeLabel = UiStyle.Small("", UiStyle.BuffText);
+        _initiativeLabel.AddThemeFontSizeOverride("font_size", 11);
         _initiativeBadge.AddChild(_initiativeLabel);
         row.AddChild(_initiativeBadge);
 
         _turnLabel = UiStyle.Small("", UiStyle.MutedText);
+        _turnLabel.AddThemeFontSizeOverride("font_size", 12);
         _turnLabel.VerticalAlignment = VerticalAlignment.Center;
+        _turnLabel.HorizontalAlignment = HorizontalAlignment.Right;
+        _turnLabel.CustomMinimumSize = new Vector2(124, 0);
         row.AddChild(_turnLabel);
 
         return row;
@@ -176,15 +230,43 @@ public partial class CombatOverlay : Control
     private Control BuildEnemyCard()
     {
         var card = new PanelContainer();
-        card.AddThemeStyleboxOverride(
-            "panel", UiStyle.CreateCardStyle(UiStyle.CardBackground, UiStyle.BorderDanger, 12, 8));
+        card.AddThemeStyleboxOverride("panel",
+            UiStyle.CreateCardStyle(UiStyle.CardBackground, UiStyle.BorderDanger, 8, 6));
 
-        var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 4);
-        card.AddChild(box);
+        var body = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        body.AddThemeConstantOverride("separation", 8);
+        card.AddChild(body);
+
+        // Вертикальная акцентная полоска слева.
+        var stripe = new ColorRect
+        {
+            Color = UiStyle.BorderDangerBright,
+            CustomMinimumSize = new Vector2(3, 0),
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        body.AddChild(stripe);
+
+        var content = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        content.AddThemeConstantOverride("separation", 4);
+        body.AddChild(content);
+
+        var top = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        top.AddThemeConstantOverride("separation", 10);
+        content.AddChild(top);
+
+        var portraitFrame = new PanelContainer { SizeFlagsVertical = SizeFlags.ShrinkBegin };
+        portraitFrame.AddThemeStyleboxOverride("panel",
+            UiStyle.CreateCardStyle(UiStyle.CardBackgroundSunken, UiStyle.BorderSubtle, 2, 2));
+        top.AddChild(portraitFrame);
+        portraitFrame.AddChild(SilhouetteIcon.Create(SilhouetteKind.EnemyPortrait, null, 76, 88));
+
+        var info = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        info.AddThemeConstantOverride("separation", 3);
+        top.AddChild(info);
 
         var titleRow = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        box.AddChild(titleRow);
+        info.AddChild(titleRow);
 
         _enemyName = UiStyle.Header("");
         _enemyName.AddThemeFontSizeOverride("font_size", 18);
@@ -192,49 +274,61 @@ public partial class CombatOverlay : Control
         titleRow.AddChild(_enemyName);
 
         _enemyReward = UiStyle.Small("", UiStyle.MutedText);
+        _enemyReward.AddThemeFontSizeOverride("font_size", 12);
         _enemyReward.VerticalAlignment = VerticalAlignment.Center;
         titleRow.AddChild(_enemyReward);
 
         _enemyDescription = UiStyle.Small("", UiStyle.MutedText);
+        _enemyDescription.AddThemeFontSizeOverride("font_size", 12);
         _enemyDescription.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        box.AddChild(_enemyDescription);
+        info.AddChild(_enemyDescription);
 
-        (_hpBar, _hpValue) = AddStatBar(box, UiStyle.Text.Health, UiStyle.HealthColor);
-        (_staminaBar, _staminaValue) = AddStatBar(box, UiStyle.Text.Stamina, UiStyle.StaminaColor);
-        (_sanityBar, _sanityValue) = AddStatBar(box, UiStyle.Text.Sanity, UiStyle.SanityColor);
+        (_hpBar, _hpValue) = AddStatBar(info, UiStyle.Text.Health, UiStyle.HealthColor,
+            UiStyle.HealthBarBackground, UiStyle.HealthBarBorder);
+        (_staminaBar, _staminaValue) = AddStatBar(info, UiStyle.Text.Stamina, UiStyle.StaminaColor,
+            UiStyle.StaminaBarBackground, UiStyle.StaminaBarBorder);
+        (_sanityBar, _sanityValue) = AddStatBar(info, UiStyle.Text.Sanity, UiStyle.SanityColor,
+            UiStyle.SanityBarBackground, UiStyle.SanityBarBorder);
 
         _enemyEffects = new HFlowContainer();
         _enemyEffects.AddThemeConstantOverride("h_separation", 4);
-        _enemyEffects.AddThemeConstantOverride("v_separation", 4);
-        box.AddChild(_enemyEffects);
+        _enemyEffects.AddThemeConstantOverride("v_separation", 3);
+        content.AddChild(_enemyEffects);
 
         return card;
     }
 
-    private static (ProgressBar Bar, Label Value) AddStatBar(VBoxContainer parent, string title, Color color)
+    private static (ProgressBar Bar, Label Value) AddStatBar(
+        VBoxContainer parent, string title, Color color, Color background, Color border)
     {
         var row = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         row.AddThemeConstantOverride("separation", 6);
         parent.AddChild(row);
 
         var caption = UiStyle.Small(title, UiStyle.MutedText);
-        caption.CustomMinimumSize = new Vector2(82, 0);
+        caption.AddThemeFontSizeOverride("font_size", 11);
+        caption.CustomMinimumSize = new Vector2(68, 0);
         caption.VerticalAlignment = VerticalAlignment.Center;
         row.AddChild(caption);
 
-        (Control holder, ProgressBar bar, Label value) = UiStyle.CreateStatBar(color, 20);
+        (Control holder, ProgressBar bar, Label value) =
+            UiStyle.CreateStatBar(color, 18, background, border);
         holder.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         row.AddChild(holder);
-        value.AddThemeFontSizeOverride("font_size", 12);
 
         return (bar, value);
     }
 
     private Control BuildJournal()
     {
-        var frame = new PanelContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
-        frame.AddThemeStyleboxOverride(
-            "panel", UiStyle.CreateCardStyle(UiStyle.JournalBackground, UiStyle.BorderSubtle, 10, 10));
+        var frame = new PanelContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            SizeFlagsStretchRatio = 1.0f,
+        };
+        frame.AddThemeStyleboxOverride("panel",
+            UiStyle.CreateCardStyle(UiStyle.CardBackgroundSunken, UiStyle.BorderSubtle, 10, 6));
 
         _journal = new RichTextLabel
         {
@@ -244,10 +338,10 @@ public partial class CombatOverlay : Control
             FitContent = false,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0, 90),
+            CustomMinimumSize = new Vector2(0, 44),
         };
-        _journal.AddThemeFontSizeOverride("normal_font_size", UiStyle.FontSize - 2);
-        _journal.AddThemeColorOverride("default_color", UiStyle.TextColor);
+        _journal.AddThemeFontSizeOverride("normal_font_size", 14);
+        _journal.AddThemeColorOverride("default_color", Color.FromHtml(ColorNeutral));
         frame.AddChild(_journal);
 
         return frame;
@@ -257,18 +351,20 @@ public partial class CombatOverlay : Control
     {
         if (_session == null) return;
 
-        _header.Text = $"{UiStyle.Text.Battle} • Раунд {_session.RoundNumber}";
+        _header.Text = $"{UiStyle.Text.Battle} · Раунд {_session.RoundNumber}";
         UpdateInitiativeBadge();
+
         _turnLabel.Text = _session.Outcome != CombatOutcome.InProgress
             ? ""
             : _session.WaitingForPlayerInput ? UiStyle.Text.YourTurn : UiStyle.Text.EnemyTurn;
         _turnLabel.AddThemeColorOverride("font_color",
-            _session.WaitingForPlayerInput ? UiStyle.BuffText : UiStyle.MutedText);
+            _session.WaitingForPlayerInput ? UiStyle.Accent : UiStyle.MutedText);
 
         ICombatant enemy = _session.Enemy;
         _enemyName.Text = enemy.Name;
         _enemyDescription.Text = enemy.Description;
-        _enemyReward.Text = UiStyle.Text.RewardValue(_session.Enemy is EnemyCombatant ec ? ec.Data.XpReward : 0);
+        _enemyReward.Text = UiStyle.Text.RewardValue(
+            _session.Enemy is EnemyCombatant ec ? ec.Data.XpReward : 0);
 
         UpdateBar(_hpBar, _hpValue, enemy.HealthCurrent, enemy.HealthMax);
         UpdateBar(_staminaBar, _staminaValue, enemy.StaminaCurrent, enemy.StaminaMax);
@@ -287,11 +383,12 @@ public partial class CombatOverlay : Control
         string name = playerFirst ? _session.Player.Name : _session.Enemy.Name;
         Color background = playerFirst ? UiStyle.BuffBackground : UiStyle.DebuffBackground;
         Color textColor = playerFirst ? UiStyle.BuffText : UiStyle.DebuffText;
+        Color border = playerFirst ? UiStyle.BorderAccent : UiStyle.BorderDanger;
 
         _initiativeLabel.Text = UiStyle.Text.FirstTurnValue(name);
         _initiativeLabel.AddThemeColorOverride("font_color", textColor);
         _initiativeBadge.AddThemeStyleboxOverride(
-            "panel", UiStyle.CreateCardStyle(background, background, 6, 1, 3));
+            "panel", UiStyle.CreateCardStyle(background, border, 6, 1, 3));
     }
 
     private static void UpdateBar(ProgressBar bar, Label value, int current, int max)
@@ -312,9 +409,17 @@ public partial class CombatOverlay : Control
 
         if (_session == null) return;
 
+        var caption = UiStyle.Small(UiStyle.Text.Effects + ":", UiStyle.MutedText);
+        caption.AddThemeFontSizeOverride("font_size", 11);
+        caption.VerticalAlignment = VerticalAlignment.Center;
+        _enemyEffects.AddChild(caption);
+
         if (_session.Enemy.ActiveEffects.Count == 0)
         {
-            _enemyEffects.AddChild(UiStyle.Small("Эффекты: нет", UiStyle.MutedText));
+            var none = UiStyle.Small(UiStyle.Text.NoEffectsShort, UiStyle.MutedText);
+            none.AddThemeFontSizeOverride("font_size", 11);
+            none.VerticalAlignment = VerticalAlignment.Center;
+            _enemyEffects.AddChild(none);
             return;
         }
 
@@ -325,8 +430,7 @@ public partial class CombatOverlay : Control
             if (effect.Data.Type is not (EffectType.KnockedDown or EffectType.Fleeing))
                 text += $" ×{effect.Stacks}";
 
-            _enemyEffects.AddChild(
-                UiStyle.CreateEffectBadge(text, effect.Data.Description, bg, fg));
+            _enemyEffects.AddChild(UiStyle.CreateEffectBadge(text, effect.Data.Description, bg, fg));
         }
     }
 
@@ -349,22 +453,78 @@ public partial class CombatOverlay : Control
 
         bool show = _session.Outcome == CombatOutcome.InProgress && _session.WaitingForPlayerInput;
         _actionsPanel.Visible = show;
+        _actionsTitle.Visible = show;
         if (!show) return;
 
         foreach (ActionData action in _session.Player.AvailableActions)
         {
+            bool usable = CanUse(action);
             var button = new Button
             {
-                Text = $"{action.ActionName}  {UiStyle.Text.ActionCost(action.StaminaCost)}\n" +
-                       CombatCatalog.DescribeActionEffect(action),
-                TooltipText = $"{action.Description}\nКатегория: {CombatCatalog.CategoryName(action.Category)}",
-                Disabled = !CanUse(action),
+                CustomMinimumSize = new Vector2(0, 58),
                 SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                AutowrapMode = TextServer.AutowrapMode.WordSmart,
+                TooltipText = $"{action.Description}\nКатегория: {CombatCatalog.CategoryName(action.Category)}",
+                Disabled = !usable,
             };
-            button.AddThemeFontSizeOverride("font_size", UiStyle.FontSize - 2);
             UiStyle.ApplyButtonTheme(button,
                 action.Category == ActionCategory.Special ? UiStyle.BorderAccent : null);
+
+            var content = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
+            content.AddThemeConstantOverride("margin_left", 10);
+            content.AddThemeConstantOverride("margin_right", 10);
+            content.AddThemeConstantOverride("margin_top", 4);
+            content.AddThemeConstantOverride("margin_bottom", 4);
+            button.AddChild(content);
+            content.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+            var lines = new VBoxContainer
+            {
+                Alignment = BoxContainer.AlignmentMode.Center,
+                MouseFilter = MouseFilterEnum.Ignore,
+            };
+            lines.AddThemeConstantOverride("separation", 1);
+            content.AddChild(lines);
+
+            var topLine = new HBoxContainer
+            {
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                MouseFilter = MouseFilterEnum.Ignore,
+            };
+            topLine.AddThemeConstantOverride("separation", 6);
+            lines.AddChild(topLine);
+
+            var nameLabel = new Label
+            {
+                Text = action.ActionName,
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                MouseFilter = MouseFilterEnum.Ignore,
+                ClipText = true,
+            };
+            nameLabel.AddThemeFontSizeOverride("font_size", 14);
+            nameLabel.AddThemeColorOverride("font_color", UiStyle.TextColor);
+            topLine.AddChild(nameLabel);
+
+            var costLabel = new Label
+            {
+                Text = UiStyle.Text.ActionCost(action.StaminaCost),
+                MouseFilter = MouseFilterEnum.Ignore,
+            };
+            costLabel.AddThemeFontSizeOverride("font_size", 11);
+            costLabel.AddThemeColorOverride("font_color", UiStyle.MutedText);
+            topLine.AddChild(costLabel);
+
+            var summaryLabel = new Label
+            {
+                Text = CombatCatalog.DescribeActionEffect(action),
+                ClipText = true,
+                TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+                MouseFilter = MouseFilterEnum.Ignore,
+            };
+            summaryLabel.AddThemeFontSizeOverride("font_size", 11);
+            summaryLabel.AddThemeColorOverride("font_color", UiStyle.MutedText);
+            lines.AddChild(summaryLabel);
+
+            if (!usable) content.Modulate = new Color(1f, 1f, 1f, 0.5f);
 
             ActionData captured = action;
             button.Pressed += () => OnActionPressed(captured);
@@ -391,7 +551,7 @@ public partial class CombatOverlay : Control
         if (_session == null) return;
 
         bool finished = _session.Outcome != CombatOutcome.InProgress;
-        _resultPanel.Visible = finished;
+        _resultCard.Visible = finished;
 
         _continueButton.Visible = finished && _session.Outcome != CombatOutcome.PlayerDefeated;
         bool defeated = _session.Outcome == CombatOutcome.PlayerDefeated;
@@ -407,7 +567,7 @@ public partial class CombatOverlay : Control
             _ => "",
         };
         _resultLabel.AddThemeColorOverride("font_color",
-            _session.Outcome == CombatOutcome.PlayerDefeated ? UiStyle.HealthColor : UiStyle.Accent);
+            _session.Outcome == CombatOutcome.PlayerDefeated ? UiStyle.DangerText : UiStyle.Accent);
     }
 
     private void OnTurnStarted() => MaybeScheduleEnemyTurn();
@@ -451,25 +611,25 @@ public partial class CombatOverlay : Control
     private static string FormatJournalLine(string line)
     {
         if (line.StartsWith("—", StringComparison.Ordinal))
-            return $"[color=#e0b040][b]{line}[/b][/color]";
+            return $"[color={ColorAccent}][b]{line}[/b][/color]";
 
         if (line.Contains("Победа", StringComparison.Ordinal) ||
             line.Contains("Поражение", StringComparison.Ordinal) ||
             line.Contains("сбегает", StringComparison.Ordinal) ||
             line.Contains("покидает бой", StringComparison.Ordinal))
-            return $"[color=#e0b040][b]{line}[/b][/color]";
+            return $"[color={ColorAccent}][b]{line}[/b][/color]";
 
         if (line.Contains("наносит", StringComparison.Ordinal))
-            return DamageRegex.Replace(line, "наносит [color=#ff6b6b][b]$1[/b][/color]");
+            return DamageRegex.Replace(line, $"наносит [color={ColorDamage}][b]$1[/b][/color]");
 
         if (RestoreRegex.IsMatch(line))
-            return RestoreRegex.Replace(line, "[color=#6ed47c][b]$1[/b][/color]");
+            return RestoreRegex.Replace(line, $"[color={ColorRestore}][b]$1[/b][/color]");
 
         int quoteStart = line.IndexOf('«');
         int quoteEnd = line.IndexOf('»');
         if (quoteStart >= 0 && quoteEnd > quoteStart)
             return line[..quoteStart] +
-                   "[color=#c792ea]" + line[quoteStart..(quoteEnd + 1)] + "[/color]" +
+                   $"[color={ColorEffect}]" + line[quoteStart..(quoteEnd + 1)] + "[/color]" +
                    line[(quoteEnd + 1)..];
 
         return line;

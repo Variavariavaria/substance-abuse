@@ -29,17 +29,22 @@ public partial class InventoryPage : Control
         AddChild(root);
         root.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
-        root.AddChild(UiStyle.Header(UiStyle.Text.Equipment));
+        root.AddChild(UiStyle.SectionHeader(UiStyle.Text.Equipment));
+
+        var slots = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        slots.AddThemeConstantOverride("separation", 2);
+        root.AddChild(slots);
 
         _weaponSlot = new EquipmentSlotView();
         _weaponSlot.Configure(UiStyle.Text.EquippedWeapon, true, () => _player?.UnequipWeapon());
-        root.AddChild(_weaponSlot);
+        slots.AddChild(_weaponSlot);
 
         _armorSlot = new EquipmentSlotView();
         _armorSlot.Configure(UiStyle.Text.EquippedArmor, true, () => _player?.UnequipArmor());
-        root.AddChild(_armorSlot);
+        slots.AddChild(_armorSlot);
 
-        _count = UiStyle.Body(UiStyle.Text.ItemsCount(0));
+        _count = UiStyle.Small(UiStyle.Text.ItemsCount(0), UiStyle.MutedText);
+        _count.AddThemeFontSizeOverride("font_size", 13);
         root.AddChild(_count);
 
         var scroll = new ScrollContainer
@@ -48,6 +53,7 @@ public partial class InventoryPage : Control
             SizeFlagsVertical = SizeFlags.ExpandFill,
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
         };
+        scroll.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
         root.AddChild(scroll);
 
         _list = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -120,33 +126,37 @@ public partial class InventoryPage : Control
     private Control CreateRow(ItemData item)
     {
         var card = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        card.AddThemeStyleboxOverride("panel", UiStyle.CreateCardStyle(UiStyle.CardBackground, UiStyle.BorderSubtle, 6, 6));
-        card.TooltipText = $"{item.ItemName}\nID: {item.ItemID}\nРедкость: {item.Rarity}";
+        card.AddThemeStyleboxOverride("panel",
+            UiStyle.CreateCardStyle(UiStyle.CardBackground, UiStyle.BorderSubtle, 6, 6));
+        card.TooltipText = $"{item.ItemName}\nID: {item.ItemID}\n{UiStyle.RarityLabel(item.Rarity)}";
 
         var row = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        row.AddThemeConstantOverride("separation", UiStyle.RowSpacing);
+        row.AddThemeConstantOverride("separation", 6);
         card.AddChild(row);
 
-        row.AddChild(UiStyle.CreateItemIcon(item));
+        row.AddChild(UiStyle.CreateItemIcon(item, UiStyle.IconSize));
 
         var texts = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         texts.AddThemeConstantOverride("separation", 0);
         row.AddChild(texts);
 
         var name = UiStyle.Body(item.ItemName);
+        name.AddThemeFontSizeOverride("font_size", 14);
         name.ClipText = true;
         name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         name.AddThemeColorOverride("font_color", UiStyle.RarityColor(item.Rarity));
         texts.AddChild(name);
 
         var details = UiStyle.Small(ItemDetails(item), UiStyle.MutedText);
+        details.AddThemeFontSizeOverride("font_size", 11);
         details.ClipText = true;
         details.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         texts.AddChild(details);
 
         if (item is WeaponData or ArmorData)
         {
-            var equip = new Button { Text = UiStyle.Text.Equip };
+            var equip = new Button { Text = UiStyle.Text.Equip, SizeFlagsVertical = SizeFlags.ShrinkCenter };
+            equip.AddThemeFontSizeOverride("font_size", 12);
             UiStyle.ApplyButtonTheme(equip);
             equip.Pressed += () => Equip(item);
             row.AddChild(equip);
@@ -159,7 +169,7 @@ public partial class InventoryPage : Control
     {
         WeaponData weapon => UiStyle.Text.WeaponDamage(weapon),
         ArmorData armor => UiStyle.Text.ArmorDefence(armor),
-        _ => UiStyle.Text.Rarity(item.Rarity),
+        _ => UiStyle.RarityLabel(item.Rarity),
     };
 
     private void Equip(ItemData item)

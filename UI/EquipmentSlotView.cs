@@ -24,23 +24,29 @@ public partial class EquipmentSlotView : PanelContainer
 
     public override void _Ready()
     {
-        AddThemeStyleboxOverride("panel", UiStyle.CreateCardStyle(UiStyle.CardBackground, UiStyle.BorderSubtle, 5, 3));
+        AddThemeStyleboxOverride("panel",
+            UiStyle.CreateCardStyle(UiStyle.CardBackground, UiStyle.BorderSubtle, 8, 4));
 
         _header.AddThemeColorOverride("font_color", UiStyle.MutedText);
-        _header.AddThemeFontSizeOverride("font_size", UiStyle.FontSize - 4);
-        _root.AddThemeConstantOverride("separation", 0);
+        _header.AddThemeFontSizeOverride("font_size", 11);
+        _root.AddThemeConstantOverride("separation", 1);
         _root.AddChild(_header);
 
-        _row.AddThemeConstantOverride("separation", 4);
+        _row.AddThemeConstantOverride("separation", 6);
         _row.AddChild(_iconHolder);
+
+        _iconHolder.CustomMinimumSize = new Vector2(22, 22);
+        _iconHolder.SizeFlagsVertical = SizeFlags.ShrinkCenter;
 
         _name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _name.ClipText = true;
         _name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        _name.AddThemeFontSizeOverride("font_size", 14);
         _row.AddChild(_name);
 
         _details.AddThemeColorOverride("font_color", UiStyle.MutedText);
-        _details.AddThemeFontSizeOverride("font_size", UiStyle.FontSize - 4);
+        _details.AddThemeFontSizeOverride("font_size", 11);
+        _details.VerticalAlignment = VerticalAlignment.Center;
         _row.AddChild(_details);
 
         _unequip.Text = UiStyle.Text.Unequip;
@@ -98,16 +104,24 @@ public partial class EquipmentSlotView : PanelContainer
             child.QueueFree();
         }
 
-        _iconHolder.AddChild(UiStyle.CreateItemIcon(_item, 20));
+        _iconHolder.Visible = _item != null;
 
         if (_item == null)
         {
-            _name.Text = UiStyle.Text.None;
+            _name.Text = UiStyle.Text.EmptySlot;
             _name.AddThemeColorOverride("font_color", UiStyle.MutedText);
             _details.Text = "";
         }
         else
         {
+            SilhouetteKind kind = _item switch
+            {
+                WeaponData => SilhouetteKind.ItemWeapon,
+                ArmorData => SilhouetteKind.ItemArmor,
+                _ => SilhouetteKind.ItemMisc,
+            };
+            _iconHolder.AddChild(SilhouetteIcon.Create(kind, UiStyle.RarityColor(_item.Rarity), 22, 22));
+
             _name.Text = _item.ItemName;
             _name.AddThemeColorOverride("font_color", UiStyle.RarityColor(_item.Rarity));
             _details.Text = _item switch

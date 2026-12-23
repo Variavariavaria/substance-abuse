@@ -36,26 +36,31 @@ public partial class NotebookPage : Control
         root.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
         var navCard = new PanelContainer();
-        navCard.AddThemeStyleboxOverride("panel", UiStyle.CreateCardStyle(UiStyle.CardBackground, UiStyle.BorderSubtle, 6, 4));
+        navCard.AddThemeStyleboxOverride("panel",
+            UiStyle.CreateCardStyle(UiStyle.CardBackground, UiStyle.BorderSubtle, 6, 4));
         root.AddChild(navCard);
 
         var nav = new HBoxContainer();
-        nav.AddThemeConstantOverride("separation", UiStyle.RowSpacing);
+        nav.AddThemeConstantOverride("separation", 6);
         navCard.AddChild(nav);
 
-        _previous = new Button { Text = UiStyle.Text.PreviousPage };
-        UiStyle.ApplyButtonTheme(_previous);
+        _previous = new Button { Text = UiStyle.Text.PreviousPage, CustomMinimumSize = new Vector2(34, 24) };
+        _previous.AddThemeFontSizeOverride("font_size", 16);
+        UiStyle.ApplyCompactButtonTheme(_previous);
         _previous.Pressed += () => ShowPage(_pageIndex - 1);
         nav.AddChild(_previous);
 
         _counter = UiStyle.Body("1/1");
+        _counter.AddThemeFontSizeOverride("font_size", 13);
+        _counter.AddThemeColorOverride("font_color", UiStyle.TextColor);
         _counter.HorizontalAlignment = HorizontalAlignment.Center;
         _counter.VerticalAlignment = VerticalAlignment.Center;
         _counter.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         nav.AddChild(_counter);
 
-        _next = new Button { Text = UiStyle.Text.NextPage };
-        UiStyle.ApplyButtonTheme(_next);
+        _next = new Button { Text = UiStyle.Text.NextPage, CustomMinimumSize = new Vector2(34, 24) };
+        _next.AddThemeFontSizeOverride("font_size", 16);
+        UiStyle.ApplyCompactButtonTheme(_next);
         _next.Pressed += () => ShowPage(_pageIndex + 1);
         nav.AddChild(_next);
 
@@ -114,7 +119,7 @@ public partial class NotebookPage : Control
     private TextEdit BuildPlayerPage(Control parent)
     {
         var card = new PanelContainer();
-        card.AddThemeStyleboxOverride("panel", UiStyle.CreateCardStyle(UiStyle.JournalBackground, UiStyle.BorderSubtle, 6, 6));
+        card.AddThemeStyleboxOverride("panel", PlayerCardStyle(false));
         parent.AddChild(card);
         card.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
@@ -126,17 +131,38 @@ public partial class NotebookPage : Control
             SizeFlagsVertical = SizeFlags.ExpandFill,
             ScrollFitContentHeight = false,
         };
-        edit.AddThemeFontSizeOverride("font_size", UiStyle.FontSize);
+        edit.AddThemeStyleboxOverride("normal", new StyleBoxEmpty());
+        edit.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+        edit.AddThemeFontSizeOverride("font_size", 14);
+        edit.AddThemeColorOverride("font_color", UiStyle.TextColor);
+        edit.AddThemeColorOverride("font_placeholder_color", UiStyle.MutedText);
+        edit.AddThemeColorOverride("caret_color", UiStyle.Accent);
+        edit.AddThemeColorOverride("selection_color", new Color(0.66f, 0.63f, 0.47f, 0.30f));
         edit.TextChanged += OnTextChanged;
+        edit.FocusEntered += () => ApplyPlayerCardFocus(true);
+        edit.FocusExited += () => ApplyPlayerCardFocus(false);
         card.AddChild(edit);
         _playerCard = card;
         return edit;
     }
 
+    private static StyleBoxFlat PlayerCardStyle(bool focused) =>
+        UiStyle.CreateCardStyle(
+            UiStyle.CardBackgroundSunken,
+            focused ? UiStyle.BorderAccent : UiStyle.BorderSubtle,
+            12, 12);
+
+    private void ApplyPlayerCardFocus(bool focused)
+    {
+        if (_playerCard == null) return;
+        _playerCard.AddThemeStyleboxOverride("panel", PlayerCardStyle(focused));
+    }
+
     private ScrollContainer BuildNotePage(Control parent)
     {
         var card = new PanelContainer();
-        card.AddThemeStyleboxOverride("panel", UiStyle.CreateCardStyle(UiStyle.JournalBackground, UiStyle.BorderSubtle, 6, 6));
+        card.AddThemeStyleboxOverride("panel",
+            UiStyle.CreateCardStyle(UiStyle.CardBackgroundSunken, UiStyle.BorderSubtle, 12, 12));
         parent.AddChild(card);
         card.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
@@ -150,15 +176,19 @@ public partial class NotebookPage : Control
         card.AddChild(scroll);
 
         var content = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        content.AddThemeConstantOverride("separation", UiStyle.RowSpacing);
+        content.AddThemeConstantOverride("separation", 6);
         scroll.AddChild(content);
 
-        _noteTitle = UiStyle.Header("");
+        _noteTitle = UiStyle.Body("");
+        _noteTitle.AddThemeFontSizeOverride("font_size", 17);
+        _noteTitle.AddThemeColorOverride("font_color", UiStyle.Accent);
         _noteTitle.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _noteTitle.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         content.AddChild(_noteTitle);
 
         _noteBody = UiStyle.Body("");
+        _noteBody.AddThemeFontSizeOverride("font_size", 14);
+        _noteBody.AddThemeConstantOverride("line_spacing", 4);
         _noteBody.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _noteBody.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         content.AddChild(_noteBody);

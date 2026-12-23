@@ -22,7 +22,15 @@ public partial class CharacterSidebar : PanelContainer
     {
         SizeFlagsHorizontal = SizeFlags.ExpandFill;
         SizeFlagsVertical = SizeFlags.ExpandFill;
-        AddThemeStyleboxOverride("panel", UiStyle.Box(UiStyle.PanelBackground, UiStyle.PanelPadding));
+
+        // База панели + вертикальная разделительная линия справа.
+        StyleBoxFlat sidebarStyle = UiStyle.CreateCardStyle(
+            UiStyle.PanelBackground, UiStyle.BorderSubtle, UiStyle.PanelPadding, 8, 0);
+        sidebarStyle.BorderWidthLeft = 0;
+        sidebarStyle.BorderWidthTop = 0;
+        sidebarStyle.BorderWidthBottom = 0;
+        sidebarStyle.BorderWidthRight = 1;
+        AddThemeStyleboxOverride("panel", sidebarStyle);
 
         var root = new VBoxContainer
         {
@@ -34,7 +42,7 @@ public partial class CharacterSidebar : PanelContainer
         root.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
         var tabRow = new HBoxContainer();
-        tabRow.AddThemeConstantOverride("separation", 2);
+        tabRow.AddThemeConstantOverride("separation", 4);
         root.AddChild(tabRow);
 
         var group = new ButtonGroup();
@@ -55,7 +63,7 @@ public partial class CharacterSidebar : PanelContainer
                 ButtonGroup = group,
                 SizeFlagsHorizontal = SizeFlags.ExpandFill,
                 ClipText = true,
-                CustomMinimumSize = new Vector2(0, 0),
+                CustomMinimumSize = new Vector2(0, 26),
             };
             button.AddThemeFontSizeOverride("font_size", 14);
             ApplyTabStyle(button);
@@ -122,12 +130,11 @@ public partial class CharacterSidebar : PanelContainer
 
     private static void ApplyTabStyle(Button button)
     {
-        StyleBoxFlat normal = UiStyle.CreateCardStyle(UiStyle.InactiveTabBackground, UiStyle.BorderSubtle, 6, 4, 3);
-        StyleBoxFlat hover = UiStyle.CreateCardStyle(UiStyle.CardBackgroundHover, UiStyle.BorderSubtle, 6, 4, 3);
-
-        // Активная вкладка: акцентная золотая рамка и светлый текст.
-        StyleBoxFlat pressed = UiStyle.CreateCardStyle(UiStyle.ActiveTabBackground, UiStyle.BorderAccent, 6, 4, 3);
-        StyleBoxFlat focus = UiStyle.CreateCardStyle(new Color(0, 0, 0, 0), UiStyle.BorderAccent, 6, 4, 3);
+        // Вкладки в стиле Settings.tscn: активная — оливковая рамка и светлый текст.
+        StyleBoxFlat normal = UiStyle.CreateCardStyle(UiStyle.InactiveTabBackground, UiStyle.BorderSubtle, 6, 3, 3);
+        StyleBoxFlat hover = UiStyle.CreateCardStyle(UiStyle.CardBackgroundHover, UiStyle.BorderStrong, 6, 3, 3);
+        StyleBoxFlat pressed = UiStyle.CreateCardStyle(UiStyle.ActiveTabBackground, UiStyle.BorderAccent, 6, 3, 3);
+        StyleBoxFlat focus = UiStyle.CreateCardStyle(new Color(0, 0, 0, 0), UiStyle.BorderAccent, 6, 3, 3);
 
         button.AddThemeStyleboxOverride("normal", normal);
         button.AddThemeStyleboxOverride("hover", hover);
@@ -135,8 +142,9 @@ public partial class CharacterSidebar : PanelContainer
         button.AddThemeStyleboxOverride("hover_pressed", pressed);
         button.AddThemeStyleboxOverride("focus", focus);
         button.AddThemeColorOverride("font_color", UiStyle.InactiveTabText);
-        button.AddThemeColorOverride("font_hover_color", UiStyle.ActiveTabText);
-        button.AddThemeColorOverride("font_pressed_color", UiStyle.BorderAccent);
-        button.AddThemeColorOverride("font_hover_pressed_color", UiStyle.BorderAccent);
+        button.AddThemeColorOverride("font_hover_color", UiStyle.TextColor);
+        button.AddThemeColorOverride("font_pressed_color", UiStyle.ActiveTabText);
+        button.AddThemeColorOverride("font_hover_pressed_color", UiStyle.ActiveTabText);
+        button.AddThemeColorOverride("font_focus_color", UiStyle.TextColor);
     }
 }

@@ -6,7 +6,7 @@ using SubstanceAbuse.Combat.Data;
 
 namespace SubstanceAbuse.UI;
 
-/// <summary>Вкладка «Персонаж»: аватар, полосы, сводка, параметры, экипировка, эффекты, действия.</summary>
+/// <summary>Вкладка «Персонаж»: портрет, полосы, уровень/опыт, параметры, экипировка, эффекты, действия.</summary>
 public partial class StatsPage : Control
 {
 	private PlayerData? _player;
@@ -40,6 +40,7 @@ public partial class StatsPage : Control
 			SizeFlagsVertical = SizeFlags.ExpandFill,
 			HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
 		};
+		scroll.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
 		AddChild(scroll);
 		scroll.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
@@ -47,69 +48,69 @@ public partial class StatsPage : Control
 		content.AddThemeConstantOverride("separation", UiStyle.RowSpacing);
 		scroll.AddChild(content);
 
-		var avatarRow = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-		avatarRow.AddThemeConstantOverride("separation", 6);
-		content.AddChild(avatarRow);
+		// 1. Портрет и три полосы с подписями.
+		var topRow = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+		topRow.AddThemeConstantOverride("separation", 8);
+		content.AddChild(topRow);
 
-		var avatar = new PanelContainer
-		{
-			CustomMinimumSize = new Vector2(UiStyle.AvatarSize, UiStyle.AvatarSize),
-		};
-		avatar.AddThemeStyleboxOverride("panel", UiStyle.CreateCardStyle(UiStyle.AvatarBackground));
-		avatarRow.AddChild(avatar);
-		var avatarLabel = Body(UiStyle.Text.Avatar);
-		avatarLabel.HorizontalAlignment = HorizontalAlignment.Center;
-		avatarLabel.VerticalAlignment = VerticalAlignment.Center;
-		avatarLabel.AddThemeColorOverride("font_color", UiStyle.MutedText);
-		avatar.AddChild(avatarLabel);
+		var portraitCard = new PanelContainer { SizeFlagsVertical = SizeFlags.ShrinkBegin };
+		portraitCard.AddThemeStyleboxOverride("panel",
+			UiStyle.CreateCardStyle(UiStyle.CardBackgroundSunken, UiStyle.BorderSubtle, 2, 2));
+		topRow.AddChild(portraitCard);
+		portraitCard.AddChild(SilhouetteIcon.Create(
+			SilhouetteKind.AvatarPortrait, null, UiStyle.AvatarWidth, UiStyle.AvatarHeight));
 
-		var bars = new VBoxContainer
-		{
-			SizeFlagsHorizontal = SizeFlags.ExpandFill,
-			SizeFlagsVertical = SizeFlags.ExpandFill,
-		};
+		var bars = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
 		bars.AddThemeConstantOverride("separation", 2);
-		avatarRow.AddChild(bars);
+		topRow.AddChild(bars);
 
-		AddBar(bars, UiStyle.Text.Health, UiStyle.HealthColor, out _healthBar, out _healthValue);
-		AddBar(bars, UiStyle.Text.Stamina, UiStyle.StaminaColor, out _staminaBar, out _staminaValue);
-		AddBar(bars, UiStyle.Text.Sanity, UiStyle.SanityColor, out _sanityBar, out _sanityValue);
+		AddLabeledBar(bars, UiStyle.Text.Health, UiStyle.HealthColor,
+			UiStyle.HealthBarBackground, UiStyle.HealthBarBorder, out _healthBar, out _healthValue);
+		AddLabeledBar(bars, UiStyle.Text.Stamina, UiStyle.StaminaColor,
+			UiStyle.StaminaBarBackground, UiStyle.StaminaBarBorder, out _staminaBar, out _staminaValue);
+		AddLabeledBar(bars, UiStyle.Text.Sanity, UiStyle.SanityColor,
+			UiStyle.SanityBarBackground, UiStyle.SanityBarBorder, out _sanityBar, out _sanityValue);
 
-		var summaryTop = new GridContainer { Columns = 2, SizeFlagsHorizontal = SizeFlags.ExpandFill };
-		summaryTop.AddThemeConstantOverride("h_separation", 8);
+		// 2. Уровень, опыт, очки улучшений, модификатор урона.
+		var summaryTop = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+		summaryTop.AddThemeConstantOverride("separation", 8);
 		content.AddChild(summaryTop);
 
 		_level = Summary(UiStyle.Text.LevelValue(1));
+		_level.SizeFlagsHorizontal = SizeFlags.ExpandFill;
 		summaryTop.AddChild(_level);
 
 		_xp = Summary(UiStyle.Text.ExperienceValue(0, 10));
 		_xp.HorizontalAlignment = HorizontalAlignment.Right;
 		summaryTop.AddChild(_xp);
 
-		_xpBar = new ProgressBar { ShowPercentage = false, CustomMinimumSize = new Vector2(0, 6) };
-		UiStyle.StyleBar(_xpBar, UiStyle.Accent);
+		_xpBar = new ProgressBar { ShowPercentage = false, CustomMinimumSize = new Vector2(0, 8) };
+		UiStyle.StyleBar(_xpBar, UiStyle.XpColor, UiStyle.XpBarBackground, UiStyle.XpBarBorder);
 		content.AddChild(_xpBar);
 
-		var summaryBottom = new GridContainer { Columns = 2, SizeFlagsHorizontal = SizeFlags.ExpandFill };
-		summaryBottom.AddThemeConstantOverride("h_separation", 8);
+		var summaryBottom = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+		summaryBottom.AddThemeConstantOverride("separation", 8);
 		content.AddChild(summaryBottom);
 
 		_points = Summary(UiStyle.Text.UpgradePointsValue(0));
+		_points.SizeFlagsHorizontal = SizeFlags.ExpandFill;
 		summaryBottom.AddChild(_points);
 
 		_damage = Summary(UiStyle.Text.DamageModValue(1.0));
 		_damage.HorizontalAlignment = HorizontalAlignment.Right;
 		summaryBottom.AddChild(_damage);
 
+		// 3. Параметры.
 		content.AddChild(UiStyle.SectionHeader(UiStyle.Text.Parameters));
 		var skills = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
 		skills.AddChild(BuildSkillGrid());
-		content.AddChild(Card(skills));
+		content.AddChild(Card(skills, 8, 4));
 
+		// 4. Экипировка (каждый слот — самостоятельная карточка).
 		content.AddChild(UiStyle.SectionHeader(UiStyle.Text.Equipment));
 		var equipment = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
 		equipment.AddThemeConstantOverride("separation", 2);
-		content.AddChild(Card(equipment));
+		content.AddChild(equipment);
 
 		_weaponSlot = new EquipmentSlotView();
 		_weaponSlot.Configure(UiStyle.Text.EquippedWeapon, false);
@@ -119,19 +120,19 @@ public partial class StatsPage : Control
 		_armorSlot.Configure(UiStyle.Text.EquippedArmor, false);
 		equipment.AddChild(_armorSlot);
 
+		// 5. Эффекты.
 		content.AddChild(UiStyle.SectionHeader(UiStyle.Text.Effects));
-		_effectsList = new HFlowContainer();
+		_effectsList = new HFlowContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
 		_effectsList.AddThemeConstantOverride("h_separation", 4);
 		_effectsList.AddThemeConstantOverride("v_separation", 4);
-		_effectsList.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-		content.AddChild(Card(_effectsList));
+		content.AddChild(Card(_effectsList, 8, 4));
 
+		// 6. Боевые действия.
 		content.AddChild(UiStyle.SectionHeader(UiStyle.Text.CombatActions));
-		_actionsList = new HFlowContainer();
+		_actionsList = new HFlowContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
 		_actionsList.AddThemeConstantOverride("h_separation", 4);
 		_actionsList.AddThemeConstantOverride("v_separation", 4);
-		_actionsList.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-		content.AddChild(Card(_actionsList));
+		content.AddChild(Card(_actionsList, 8, 4));
 
 		_built = true;
 		Refresh();
@@ -162,7 +163,7 @@ public partial class StatsPage : Control
 
 		_level.Text = UiStyle.Text.LevelValue(player.Level);
 		_xp.Text = UiStyle.Text.ExperienceValue(player.XP, player.XPtoLVLup);
-		_xpBar.MaxValue = player.XPtoLVLup;
+		_xpBar.MaxValue = Math.Max(1, player.XPtoLVLup);
 		_xpBar.Value = player.XP;
 		_points.Text = UiStyle.Text.UpgradePointsValue(player.UpgradePoints);
 		_points.AddThemeColorOverride("font_color",
@@ -213,7 +214,8 @@ public partial class StatsPage : Control
 
 		if (_player == null || _player.ActiveEffects.Count == 0)
 		{
-			_effectsList.AddChild(Body(UiStyle.Text.NoEffects));
+			Label none = UiStyle.Small(UiStyle.Text.NoEffects, UiStyle.MutedText);
+			_effectsList.AddChild(none);
 			return;
 		}
 
@@ -234,7 +236,7 @@ public partial class StatsPage : Control
 
 		if (_player == null || _player.LearnedActions.Count == 0)
 		{
-			_actionsList.AddChild(Body(UiStyle.Text.NoCombatActions));
+			_actionsList.AddChild(UiStyle.Small(UiStyle.Text.NoCombatActions, UiStyle.MutedText));
 			return;
 		}
 
@@ -242,8 +244,8 @@ public partial class StatsPage : Control
 		{
 			string tooltip = $"{action.ActionName} {UiStyle.Text.ActionCost(action.StaminaCost)}\n" +
 			                 $"{CombatCatalog.DescribeActionEffect(action)}\n{action.Description}";
-			_actionsList.AddChild(UiStyle.CreateEffectBadge(
-				action.ActionName, tooltip, UiStyle.CardBackgroundHover, UiStyle.TextColor));
+			_actionsList.AddChild(UiStyle.CreateChip(
+				$"{action.ActionName} · {action.StaminaCost}", tooltip));
 		}
 	}
 
@@ -263,10 +265,11 @@ public partial class StatsPage : Control
 		}
 	}
 
-	private static PanelContainer Card(Control inner)
+	private static PanelContainer Card(Control inner, int padH = 8, int padV = 4)
 	{
 		var card = new PanelContainer();
-		card.AddThemeStyleboxOverride("panel", UiStyle.CreateCardStyle(UiStyle.CardBackground));
+		card.AddThemeStyleboxOverride("panel",
+			UiStyle.CreateCardStyle(UiStyle.CardBackground, UiStyle.BorderSubtle, padH, padV));
 		card.AddChild(inner);
 		return card;
 	}
@@ -280,20 +283,22 @@ public partial class StatsPage : Control
 		for (int i = 0; i < _skillButtons.Length; i++)
 		{
 			int index = i;
-			var name = Body(SkillName(i));
+			var name = UiStyle.Body(SkillName(i));
+			name.AddThemeFontSizeOverride("font_size", 13);
 			name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
 			name.TooltipText = SkillTooltip(i);
 			grid.AddChild(name);
 
-			_skillLevels[i] = Body("0");
+			_skillLevels[i] = UiStyle.Body("0");
+			_skillLevels[i].AddThemeFontSizeOverride("font_size", 13);
 			_skillLevels[i].HorizontalAlignment = HorizontalAlignment.Center;
-			_skillLevels[i].CustomMinimumSize = new Vector2(20, 0);
+			_skillLevels[i].CustomMinimumSize = new Vector2(20, 22);
 			grid.AddChild(_skillLevels[i]);
 
 			_skillButtons[i] = new Button
 			{
 				Text = "+",
-				CustomMinimumSize = new Vector2(26, 0),
+				CustomMinimumSize = new Vector2(26, 22),
 				TooltipText = SkillTooltip(i),
 			};
 			UiStyle.ApplyCompactButtonTheme(_skillButtons[i]);
@@ -345,10 +350,6 @@ public partial class StatsPage : Control
 		_ => UiStyle.Text.ReservationTooltip,
 	};
 
-	private static Label Header(string text) => UiStyle.Header(text);
-
-	private static Label Body(string text) => UiStyle.Body(text);
-
 	private static Label Summary(string text)
 	{
 		var label = UiStyle.Body(text);
@@ -356,13 +357,21 @@ public partial class StatsPage : Control
 		return label;
 	}
 
-	private static void AddBar(VBoxContainer parent, string title, Color color,
-		out ProgressBar bar, out Label value)
+	private static void AddLabeledBar(VBoxContainer parent, string title, Color fill,
+		Color background, Color border, out ProgressBar bar, out Label value)
 	{
-		(Control holder, ProgressBar createdBar, Label createdValue) = UiStyle.CreateStatBar(color, 16);
+		var group = new VBoxContainer();
+		group.AddThemeConstantOverride("separation", 1);
+		parent.AddChild(group);
+
+		var caption = UiStyle.Small(title, UiStyle.MutedText);
+		caption.AddThemeFontSizeOverride("font_size", 11);
+		group.AddChild(caption);
+
+		(Control holder, ProgressBar createdBar, Label createdValue) =
+			UiStyle.CreateStatBar(fill, 17, background, border);
 		holder.TooltipText = title;
-		parent.AddChild(holder);
-		createdValue.AddThemeFontSizeOverride("font_size", 12);
+		group.AddChild(holder);
 
 		bar = createdBar;
 		value = createdValue;
