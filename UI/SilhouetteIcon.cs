@@ -12,6 +12,7 @@ public enum SilhouetteKind
     ItemWeapon,
     ItemArmor,
     ItemMisc,
+    EntitySilhouette,
 }
 
 /// <summary>Процедурные векторные силуэты и иконки через _Draw (без внешних PNG).</summary>
@@ -65,6 +66,7 @@ public partial class SilhouetteIcon : Control
             case SilhouetteKind.PlayerToken: DrawPlayerToken(s); break;
             case SilhouetteKind.ItemWeapon: DrawItemWeapon(s); break;
             case SilhouetteKind.ItemArmor: DrawItemArmor(s); break;
+            case SilhouetteKind.EntitySilhouette: DrawEntitySilhouette(s); break;
             default: DrawItemMisc(s); break;
         }
     }
@@ -185,6 +187,65 @@ public partial class SilhouetteIcon : Control
 
         // Слабая латунная метка снизу.
         DrawLine(new Vector2(w * 0.34f, h * 0.955f), new Vector2(w * 0.66f, h * 0.955f), UiStyle.BorderAccent, 1.6f);
+    }
+
+    // ---- Силуэт Сущности для диалога ----
+
+    private void DrawEntitySilhouette(Vector2 s)
+    {
+        float w = s.X;
+        float h = s.Y;
+
+        // Мягкий тёмный ореол.
+        FillEllipse(new Vector2(w * 0.5f, h * 0.56f), w * 0.50f, h * 0.46f, new Color(0.02f, 0.025f, 0.02f, 0.55f));
+        FillEllipse(new Vector2(w * 0.5f, h * 0.60f), w * 0.38f, h * 0.36f, new Color(0.03f, 0.035f, 0.03f, 0.65f));
+
+        // Надтреснутый нимб над головой (две дуги с разрывом).
+        Vector2 halo = new(w * 0.5f, h * 0.14f);
+        Color haloColor = new(0.80f, 0.77f, 0.62f, 0.55f);
+        float haloRadius = w * 0.125f;
+        DrawArc(halo, haloRadius, 0.30f, Mathf.Pi - 0.30f, 16, haloColor, 1.5f, true);
+        DrawArc(halo, haloRadius, Mathf.Pi + 0.30f, Mathf.Tau - 0.30f, 16, haloColor, 1.5f, true);
+
+        // Высокий балахон с капюшоном.
+        Color robeColor = Color.FromHtml("#0e110c");
+        Vector2[] robe =
+        {
+            new(w * 0.20f, h), new(w * 0.22f, h * 0.80f), new(w * 0.28f, h * 0.56f),
+            new(w * 0.36f, h * 0.36f), new(w * 0.42f, h * 0.24f), new(w * 0.50f, h * 0.17f),
+            new(w * 0.58f, h * 0.24f), new(w * 0.64f, h * 0.36f), new(w * 0.72f, h * 0.56f),
+            new(w * 0.78f, h * 0.80f), new(w * 0.80f, h),
+        };
+        DrawColoredPolygon(robe, robeColor);
+        Stroke(robe, new Color(0.28f, 0.30f, 0.25f, 0.45f), 1.0f);
+
+        // Внутренняя дымка для ощущения размытости.
+        Vector2[] inner =
+        {
+            new(w * 0.33f, h), new(w * 0.35f, h * 0.76f), new(w * 0.41f, h * 0.48f),
+            new(w * 0.47f, h * 0.31f), new(w * 0.53f, h * 0.31f), new(w * 0.59f, h * 0.48f),
+            new(w * 0.65f, h * 0.76f), new(w * 0.67f, h),
+        };
+        DrawColoredPolygon(inner, new Color(0.01f, 0.015f, 0.01f, 0.55f));
+
+        // Провал лица в капюшоне.
+        Vector2 head = new(w * 0.5f, h * 0.262f);
+        FillEllipse(head, w * 0.105f, h * 0.080f, Color.FromHtml("#070906"));
+
+        // Бледные глаза.
+        float eyeY = h * 0.258f;
+        Vector2 leftEye = new(w * 0.474f, eyeY);
+        Vector2 rightEye = new(w * 0.526f, eyeY);
+        DrawCircle(leftEye, w * 0.032f, new Color(0.82f, 0.80f, 0.66f, 0.16f));
+        DrawCircle(rightEye, w * 0.032f, new Color(0.82f, 0.80f, 0.66f, 0.16f));
+        FillEllipse(leftEye, w * 0.017f, h * 0.006f, new Color(0.87f, 0.85f, 0.70f, 0.88f));
+        FillEllipse(rightEye, w * 0.017f, h * 0.006f, new Color(0.87f, 0.85f, 0.70f, 0.88f));
+
+        // Тонкие подтёки по нижнему краю балахона.
+        Color drip = new(0.32f, 0.34f, 0.28f, 0.35f);
+        DrawLine(new Vector2(w * 0.30f, h * 0.86f), new Vector2(w * 0.30f, h), drip, 1.2f, true);
+        DrawLine(new Vector2(w * 0.70f, h * 0.86f), new Vector2(w * 0.70f, h), drip, 1.2f, true);
+        DrawLine(new Vector2(w * 0.50f, h * 0.90f), new Vector2(w * 0.50f, h), drip, 1.2f, true);
     }
 
     // ---- Мини-иконки предметов ----

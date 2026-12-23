@@ -150,10 +150,6 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 44.0
-offset_top = 84.0
-offset_right = -44.0
-offset_bottom = -176.0
 grow_horizontal = 2
 grow_vertical = 2
 theme = SubResource("Theme_choices")
@@ -223,7 +219,7 @@ theme_override_constants/separation = 6
 layout_mode = 2
 theme_override_colors/font_color = Color(0.7, 0.74, 0.54, 1)
 theme_override_font_sizes/font_size = 13
-text = "ЕГО ОТВЕТЫ НА ТО, ЧТО ГОВОРИТ ИГРОК"
+text = "ГОЛОС ИЗ ТЕМНОТЫ"
 
 [node name="NpcResponseText" type="Label" parent="ScreenMargin/DialogueFrame/DialogueContent/NpcResponsePanel/ResponseLayout"]
 unique_name_in_owner = true

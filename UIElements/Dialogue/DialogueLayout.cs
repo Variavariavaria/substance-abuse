@@ -1,159 +1,202 @@
+#nullable enable
+using System;
 using System.Collections.Generic;
 using Godot;
+using SubstanceAbuse.Common;
+using SubstanceAbuse.GameCore;
+using SubstanceAbuse.UI;
 
 namespace SubstanceAbuse.UiElements.Dialogue;
 
+/// <summary>Ветвистый диалог с голосом башни: силуэт Сущности, варианты вокруг и субтитры.</summary>
 public partial class DialogueLayout : Control
 {
-	private const string MainMenuScene = "res://UIElements/MainMenu/MainMenu.tscn";
-	private const int PlacementAttempts = 700;
-	private const float ChoiceWidth = 280.0f;
-	private const float ChoiceHeight = 52.0f;
-	private const float PlacementMargin = 8.0f;
-	private const float ChoicePadding = 10.0f;
+    private const float ChoiceWidth = 280.0f;
+    private const float ChoiceHeight = 52.0f;
+    private const float SideMargin = 56.0f;
+    private const float RowStep = 80.0f;
+    private const float Jitter = 10.0f;
+    private const float PortraitWidth = 130.0f;
+    private const float PortraitHeight = 170.0f;
+    private const float TopPadding = 104.0f;
 
-	private static readonly string[] CharacterResponses =
-	{
-		"Я ждал тебя.",
-		"Это место помнит нас.",
-		"Ты сам выбрал этот путь.",
-		"Не всё можно исправить.",
-		"Теперь слушай."
-	};
+    private Button _backButton = null!;
+    private Control _dialogueContent = null!;
+    private Control _choices = null!;
+    private Control _npcResponsePanel = null!;
+    private Label _npcResponseText = null!;
+    private Button[] _choiceButtons = null!;
+    private SilhouetteIcon _entity = null!;
 
-	private Button _backButton;
-	private Control _dialogueContent;
-	private Control _choices;
-	private Control _npcResponsePanel;
-	private Label _npcResponseText;
-	private Button[] _choiceButtons;
-	private readonly RandomNumberGenerator _rng = new();
+    private string _currentNodeId = DialogueGraph.StartId;
+    private bool _layoutReady;
 
-	public override void _Ready()
-	{
-		_backButton = GetNode<Button>("%BackButton");
-		_dialogueContent = GetNode<Control>("%DialogueContent");
-		_choices = GetNode<Control>("%Choices");
-		_npcResponsePanel = GetNode<Control>("%NpcResponsePanel");
-		_npcResponseText = GetNode<Label>("%NpcResponseText");
-		_choiceButtons = new[]
-		{
-			GetNode<Button>("%Choice1"),
-			GetNode<Button>("%Choice2"),
-			GetNode<Button>("%Choice3"),
-			GetNode<Button>("%Choice4"),
-			GetNode<Button>("%Choice5")
-		};
+    public override void _Ready()
+    {
+        _backButton = GetNode<Button>("%BackButton");
+        _dialogueContent = GetNode<Control>("%DialogueContent");
+        _choices = GetNode<Control>("%Choices");
+        _npcResponsePanel = GetNode<Control>("%NpcResponsePanel");
+        _npcResponseText = GetNode<Label>("%NpcResponseText");
+        _choiceButtons = new[]
+        {
+            GetNode<Button>("%Choice1"),
+            GetNode<Button>("%Choice2"),
+            GetNode<Button>("%Choice3"),
+            GetNode<Button>("%Choice4"),
+            GetNode<Button>("%Choice5"),
+        };
 
-		_rng.Randomize();
-		_choices.Visible = false;
-		_backButton.Pressed += GoBack;
+        _backButton.Pressed += GoBack;
 
-		for (var i = 0; i < _choiceButtons.Length; i++)
-		{
-			var choiceIndex = i;
-			_choiceButtons[i].Pressed += () => ShowCharacterResponse(choiceIndex);
-		}
+        _entity = SilhouetteIcon.Create(SilhouetteKind.EntitySilhouette, null, PortraitWidth, PortraitHeight);
+        _entity.Name = "EntitySilhouette";
+        _choices.AddChild(_entity);
+        _choices.MoveChild(_entity, 0);
 
-		RandomizeChoicesOnOpenAsync();
-	}
+        for (int i = 0; i < _choiceButtons.Length; i++)
+        {
+            int index = i;
+            _choiceButtons[i].Pressed += () => OnChoicePressed(index);
+            _choiceButtons[i].Visible = false;
+        }
 
-	public override void _UnhandledInput(InputEvent @event)
-	{
-		if (!@event.IsActionPressed("ui_cancel")) return;
+        _choices.Visible = false;
+        LayoutOnOpenAsync();
+    }
 
-		GetViewport().SetInputAsHandled();
-		GoBack();
-	}
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (!@event.IsActionPressed("ui_cancel")) return;
 
-	private async void RandomizeChoicesOnOpenAsync()
-	{
-		await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        GetViewport().SetInputAsHandled();
+        GoBack();
+    }
 
-		if (!IsInsideTree()) return;
+    private async void LayoutOnOpenAsync()
+    {
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (!IsInsideTree()) return;
 
-		RandomizeChoices();
-		_choices.Visible = true;
-		_choiceButtons[0].GrabFocus();
-	}
+        if (_dialogueContent.Size.X <= 1f)
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (!IsInsideTree()) return;
 
-	private void RandomizeChoices()
-	{
-		var safeLeft = 44.0f;
-		var safeTop = _backButton.Position.Y + _backButton.Size.Y + 24.0f;
-		var safeRight = _dialogueContent.Size.X - 44.0f;
-		var safeBottom = _npcResponsePanel.Position.Y - 20.0f;
+        _layoutReady = true;
+        _choices.Visible = true;
+        ShowNode(DialogueGraph.StartId);
+    }
 
-		_choices.SetAnchorsPreset(LayoutPreset.TopLeft);
-		_choices.Position = new Vector2(safeLeft, safeTop);
-		_choices.Size = new Vector2(safeRight - safeLeft, safeBottom - safeTop);
+    private void ShowNode(string nodeId)
+    {
+        DialogueNode? node = DialogueGraph.Get(nodeId);
+        if (node == null)
+        {
+            GoBack();
+            return;
+        }
 
-		var minX = PlacementMargin;
-		var maxX = _choices.Size.X - ChoiceWidth - PlacementMargin;
-		var minY = PlacementMargin;
-		var maxY = _choices.Size.Y - ChoiceHeight - PlacementMargin;
+        _currentNodeId = node.Id;
+        _npcResponseText.Text = node.NpcText;
+        LayoutChoices(node);
+        GameLog.Info($"Диалог: узел «{node.Id}»");
+    }
 
-		if (maxX < minX || maxY < minY) return;
+    /// <summary>Раскладывает 2–4 варианта слева и справа от силуэта с лёгким разбросом.</summary>
+    private void LayoutChoices(DialogueNode node)
+    {
+        if (!_layoutReady) return;
 
-		var placedRects = new List<Rect2>();
-		foreach (var button in _choiceButtons)
-		{
-			var position = FindFreePosition(minX, maxX, minY, maxY, placedRects);
-			if (position == null) continue;
+        float contentWidth = _dialogueContent.Size.X;
+        float contentHeight = _dialogueContent.Size.Y;
+        if (contentWidth <= 1f) contentWidth = 1054f;
+        if (contentHeight <= 1f) contentHeight = 574f;
 
-			button.Position = position.Value;
-			button.Size = new Vector2(ChoiceWidth, ChoiceHeight);
-			placedRects.Add(new Rect2(position.Value, new Vector2(ChoiceWidth, ChoiceHeight)));
-		}
-	}
+        float subtitlesTop = _npcResponsePanel.Position.Y;
+        if (subtitlesTop <= 1f) subtitlesTop = contentHeight * 0.76f;
 
-	private Vector2? FindFreePosition(float minX, float maxX, float minY, float maxY, List<Rect2> placedRects)
-	{
-		for (var attempt = 0; attempt < PlacementAttempts; attempt++)
-		{
-			var position = new Vector2(
-				_rng.RandfRange(minX, maxX),
-				_rng.RandfRange(minY, maxY));
-			var candidate = new Rect2(
-				position,
-				new Vector2(ChoiceWidth, ChoiceHeight)).Grow(ChoicePadding);
+        // Силуэт Сущности по центру, над панелью субтитров.
+        float silhouetteX = (contentWidth - PortraitWidth) / 2f;
+        float silhouetteY = Mathf.Clamp(
+            contentHeight * 0.16f, 72f, Mathf.Max(72f, subtitlesTop - PortraitHeight - 24f));
+        _entity.Position = new Vector2(silhouetteX, silhouetteY);
+        _entity.Size = new Vector2(PortraitWidth, PortraitHeight);
 
-			if (!IntersectsAny(candidate, placedRects)) return position;
-		}
+        float topLimit = _backButton.Position.Y + _backButton.Size.Y + 24f;
+        float bottomLimit = Mathf.Max(topLimit, subtitlesTop - ChoiceHeight - 16f);
+        float baseY = Mathf.Clamp(TopPadding, topLimit, bottomLimit);
+        float leftX = SideMargin;
+        float rightX = contentWidth - SideMargin - ChoiceWidth;
+        float silhouetteLeft = silhouetteX - 8f;
+        float silhouetteRight = silhouetteX + PortraitWidth + 8f;
 
-		for (var y = minY; y <= maxY; y += 12.0f)
-		{
-			for (var x = minX; x <= maxX; x += 12.0f)
-			{
-				var position = new Vector2(x, y);
-				var candidate = new Rect2(
-					position,
-					new Vector2(ChoiceWidth, ChoiceHeight)).Grow(ChoicePadding);
+        int leftRow = 0;
+        int rightRow = 0;
 
-				if (!IntersectsAny(candidate, placedRects)) return position;
-			}
-		}
+        for (int i = 0; i < _choiceButtons.Length; i++)
+        {
+            Button button = _choiceButtons[i];
+            if (i >= node.Choices.Count)
+            {
+                button.Visible = false;
+                continue;
+            }
 
-		return null;
-	}
+            DialogueChoice choice = node.Choices[i];
+            bool onLeft = i % 2 == 0;
+            int row = onLeft ? leftRow++ : rightRow++;
 
-	private static bool IntersectsAny(Rect2 rect, List<Rect2> others)
-	{
-		foreach (var other in others)
-		{
-			if (rect.Intersects(other)) return true;
-		}
+            int jitterX = Core.Instance.Random.Range(-(int)Jitter, (int)Jitter);
+            int jitterY = Core.Instance.Random.Range(-(int)Jitter, (int)Jitter);
 
-		return false;
-	}
+            float x = (onLeft ? leftX : rightX) + jitterX;
+            float y = baseY + row * RowStep + jitterY;
 
-	private void ShowCharacterResponse(int choiceIndex)
-	{
-		_npcResponseText.Text = CharacterResponses[choiceIndex];
-	}
+            // Страховка: не залезаем на силуэт, «Назад» и панель субтитров.
+            if (onLeft) x = Mathf.Min(x, silhouetteLeft - ChoiceWidth);
+            else x = Mathf.Max(x, silhouetteRight);
+            x = Mathf.Clamp(x, 8f, contentWidth - ChoiceWidth - 8f);
+            y = Mathf.Clamp(y, topLimit, bottomLimit);
 
-	private void GoBack()
-	{
-		GetTree().ChangeSceneToFile(MainMenuScene);
-	}
+            button.Text = choice.Label;
+            button.Visible = true;
+            button.Position = new Vector2(x, y);
+            button.Size = new Vector2(ChoiceWidth, ChoiceHeight);
+        }
+
+        FocusFirstChoice();
+    }
+
+    private void OnChoicePressed(int choiceIndex)
+    {
+        DialogueNode? node = DialogueGraph.Get(_currentNodeId);
+        if (node == null || choiceIndex < 0 || choiceIndex >= node.Choices.Count) return;
+
+        DialogueChoice choice = node.Choices[choiceIndex];
+        GameLog.Info($"Диалог: выбран ответ «{choice.Label}»");
+
+        if (string.IsNullOrEmpty(choice.NextNodeId))
+        {
+            GoBack();
+            return;
+        }
+
+        ShowNode(choice.NextNodeId);
+    }
+
+    private void FocusFirstChoice()
+    {
+        foreach (Button button in _choiceButtons)
+        {
+            if (!button.Visible) continue;
+            button.GrabFocus();
+            return;
+        }
+    }
+
+    private void GoBack()
+    {
+        GameLog.Info("Диалог закрыт");
+        Core.Instance.Scenes.LoadMainMenu();
+    }
 }
