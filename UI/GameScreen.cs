@@ -62,8 +62,15 @@ public partial class GameScreen : Control
 	private string _combatEnemyId = "";
 	private RoomLootPanel? _lootPanel;
 	private TraderPanel? _traderPanel;
+	private ElevatorPanel? _elevatorPanel;
 	private EndingPanel? _endingPanel;
 	private ToastBanner _toast = null!;
+	private AtmosphereOverlay? _atmosphere;
+	private DustMotesLayer? _dustMotes;
+	private bool _phaseFlashNotified;
+	private ulong _escapeGuardFrame = ulong.MaxValue;
+
+	private void MarkOverlayClosed() => _escapeGuardFrame = Engine.GetProcessFrames();
 
 	// --- База, пауза и сохранения ---
 	private BaseState _baseState = new();
@@ -80,6 +87,12 @@ public partial class GameScreen : Control
 	{
 		SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 		BuildLayout();
+
+		_atmosphere = new AtmosphereOverlay { Name = "AtmosphereOverlay", ZIndex = 180 };
+		AddChild(_atmosphere);
+		_atmosphere.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+		_atmosphere.SetDepthFloor(_currentPlayerPos.floor);
+
 		Core.Instance.Bus.OnTraderOpened += OnTraderOpenedEvent;
 		SoundManager.StartAmbient();
 		SoundManager.SetAmbientDepth(_currentPlayerPos.floor);
@@ -243,7 +256,12 @@ public partial class GameScreen : Control
 
 		WorldArea = worldVBox;
 
-		// Всплывающие уведомления в правом нижнем углу правой области (поверх карты и оверлеев).
+		// Атмосферная пыль в правой области мира и всплывающие уведомления поверх карты и оверлеев.
+		_dustMotes = new DustMotesLayer { Name = "DustMotesLayer", ZIndex = 5 };
+		_scrollWrapper.AddChild(_dustMotes);
+		_dustMotes.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+		_dustMotes.SetDepthFloor(_currentPlayerPos.floor);
+
 		_toast = new ToastBanner { Name = "ToastBanner", ZIndex = 260 };
 		_scrollWrapper.AddChild(_toast);
 
@@ -349,6 +367,13 @@ public partial class GameScreen : Control
 			_traderPanel = null;
 		}
 
+		if (_elevatorPanel != null)
+		{
+			_elevatorPanel.Closed -= OnElevatorPanelClosed;
+			_elevatorPanel.TravelRequested -= OnElevatorTravel;
+			_elevatorPanel = null;
+		}
+
 		if (_endingPanel != null)
 		{
 			_endingPanel.NewRunRequested -= OnEndingNewRun;
@@ -359,7 +384,14 @@ public partial class GameScreen : Control
 	}
 
 	private bool IsModalOpen => _lootPanel != null || _baseHub != null || _pausePanel != null ||
-								_traderPanel != null || _endingPanel != null;
+								_traderPanel != null || _elevatorPanel != null || _endingPanel != null;
+
+	// Тестовые хуки (ReleaseSelfTest) без изменения игрового поведения.
+	internal (int floor, int index) CurrentPosition => _currentPlayerPos;
+	internal BaseState BaseState => _baseState;
+	internal bool HasBaseHubOpen => _baseHub != null;
+	internal bool HasElevatorOpen => _elevatorPanel != null;
+	internal ElevatorPanel? CurrentElevatorPanel => _elevatorPanel;
 
 	private void OnTraderOpenedEvent() => GameLog.Info("EventBus: открыта торговля (OnTraderOpened)");
 
@@ -375,10 +407,10 @@ public partial class GameScreen : Control
 	private void OnItemUsed(ConsumableData item)
 	{
 		string detail = string.IsNullOrWhiteSpace(item.UseMessage) ? UiStyle.DescribeConsumable(item) : item.UseMessage;
-		_toast?.ShowMessage($"Использовано: {item.ItemName} ({detail})");
+		ShowToast($"Использовано: {item.ItemName} ({detail})");
 	}
 
-	private void OnLevelUp(int level) => _toast?.ShowMessage($"Уровень повышен: {level}!");
+	private void OnLevelUp(int level) => ShowToast($"Уровень повышен: {level}!");
 
 	private PanelContainer BuildWorldHeaderBar()
 	{
@@ -456,6 +488,19 @@ public partial class GameScreen : Control
 			UpdatePlayerVisualPosition(_currentPlayerPos);
 
 		UpdateEdgePan(delta);
+		UpdateAtmosphere();
+	}
+
+	private void UpdateAtmosphere()
+	{
+		if (_atmosphere == null) return;
+		_atmosphere.UpdateState(_player, _currentPlayerPos.floor);
+
+		if (_combatSession != null && _combatSession.FinalPhaseTriggered && !_phaseFlashNotified)
+		{
+			_phaseFlashNotified = true;
+			_atmosphere.TriggerPhaseTwoFlash();
+		}
 	}
 
 	/// <summary>Опциональная панорама карты курсором у верхнего/правого/нижнего края правой области.</summary>
@@ -533,14 +578,36 @@ public partial class GameScreen : Control
 		}
 	}
 
+	public static bool IsTextInputControl(Control? control) => control is TextEdit or LineEdit;
+
+	/// <summary>Фокус находится в поле ввода текста — игровые горячие клавиши игнорируются.</summary>
+	public static bool IsTextInputFocused(Control? focusOwner) =>
+		IsTextInputControl(focusOwner) && focusOwner != null && focusOwner.IsInsideTree() && focusOwner.HasFocus();
+
 	public override void _UnhandledInput(InputEvent @event)
 	{
-		// Модальные окна (обыск, база, пауза) и бой обрабатывают Esc сами.
+		// Модальные окна (обыск, база, лифт, пауза) и бой обрабатывают Esc сами.
 		if (IsModalOpen || _combatSession != null) return;
 
 		if (@event.IsActionPressed("ui_cancel"))
 		{
+			// Защита от двойного срабатывания: Esc, только что закрывший модалку, не открывает паузу.
+			if (Engine.GetProcessFrames() == _escapeGuardFrame)
+			{
+				GetViewport().SetInputAsHandled();
+				return;
+			}
+
 			HandleEscape();
+			return;
+		}
+
+		Control? focusOwner = GetViewport().GuiGetFocusOwner() as Control;
+		if (IsTextInputFocused(focusOwner)) return;
+
+		if (HandleMapHotkey(@event))
+		{
+			GetViewport().SetInputAsHandled();
 			return;
 		}
 
@@ -564,6 +631,80 @@ public partial class GameScreen : Control
 		}
 		GetViewport().SetInputAsHandled();
 #endif
+	}
+
+	private bool HandleMapHotkey(InputEvent @event)
+	{
+		if (_player == null || _isMoving || @event is not InputEventKey key || !key.Pressed || key.Echo) return false;
+
+		switch (key.Keycode)
+		{
+			case Key.W:
+			case Key.Up:
+				return TryMoveByStairs(1);
+			case Key.S:
+			case Key.Down:
+				return TryMoveByStairs(-1);
+			case Key.A:
+			case Key.Left:
+				return TryMoveOnFloor(-1);
+			case Key.D:
+			case Key.Right:
+				return TryMoveOnFloor(1);
+			case Key.E:
+			case Key.Enter:
+			case Key.KpEnter:
+				if (!CurrentRoomHasUnsearchedContainers()) return false;
+				OpenLootPanelForCurrentRoom();
+				return true;
+			case Key.T:
+				if (!IsTraderHere()) return false;
+				OpenTraderForCurrentRoom();
+				return true;
+			case Key.B:
+				if (_currentPlayerPos.floor != 100) return false;
+				OpenBaseHub(0);
+				return true;
+			case Key.L:
+				if (_currentPlayerPos.floor == 100 || _baseState.GetLevel(StationId.Elevator) < 1) return false;
+				OpenElevatorPanel();
+				return true;
+			default:
+				return false;
+		}
+	}
+
+	private bool TryMoveOnFloor(int direction)
+	{
+		FloorData? floor = _worldFloors.FirstOrDefault(f => f.FloorNumber == _currentPlayerPos.floor);
+		if (floor == null || direction == 0) return false;
+
+		int next = _currentPlayerPos.index + direction;
+		while (next >= 0 && next < floor.Rooms.Count && floor.Rooms[next] == "Empty")
+			next += direction;
+		if (next < 0 || next >= floor.Rooms.Count) return false;
+
+		OnRoomClicked(_currentPlayerPos.floor, next);
+		return true;
+	}
+
+	private bool TryMoveByStairs(int floorDirection)
+	{
+		FloorData? floor = _worldFloors.FirstOrDefault(f => f.FloorNumber == _currentPlayerPos.floor);
+		if (floor == null || _currentPlayerPos.index < 0 || _currentPlayerPos.index >= floor.Rooms.Count)
+			return false;
+		if (!floor.Rooms[_currentPlayerPos.index].Contains("Stair")) return false;
+
+		int targetFloorNumber = _currentPlayerPos.floor + floorDirection;
+		if (targetFloorNumber < 0 || targetFloorNumber > 100) return false;
+		FloorData? target = _worldFloors.FirstOrDefault(f => f.FloorNumber == targetFloorNumber);
+		if (target == null) return false;
+
+		int stairIndex = target.Rooms.FindIndex(r => r.Contains("Stair"));
+		if (stairIndex < 0) return false;
+
+		OnRoomClicked(targetFloorNumber, stairIndex);
+		return true;
 	}
 
 	private void HandleEscape()
@@ -752,6 +893,8 @@ public partial class GameScreen : Control
 	{
 		UpdatePlayerVisualPosition(_currentPlayerPos);
 		UpdateLocationLabel();
+		_dustMotes?.SetDepthFloor(_currentPlayerPos.floor);
+		_atmosphere?.SetDepthFloor(_currentPlayerPos.floor);
 	}
 
 	private async void OnRoomClicked(int floorNumber, int roomIndex)
@@ -959,8 +1102,7 @@ public partial class GameScreen : Control
 	private void OnElevatorButtonPressed()
 	{
 		if (_player == null || _combatSession != null || IsModalOpen) return;
-		if (_baseState.GetLevel(StationId.Elevator) < 1) return;
-		OpenBaseHub(3);
+		OpenElevatorPanel();
 	}
 
 	private void OnLootButtonPressed()
@@ -1027,6 +1169,7 @@ public partial class GameScreen : Control
 		}
 
 		Core.Instance.Bus.EmitTraderPopupChanged(false);
+		MarkOverlayClosed();
 		UpdateHeaderButtons();
 		UpdatePlayerVisualPosition(_currentPlayerPos);
 	}
@@ -1058,7 +1201,17 @@ public partial class GameScreen : Control
 		GameLog.Info($"Открыта панель обыска: {roomName}");
 	}
 
-	private void OnToastRequested(string message) => _toast?.ShowMessage(message);
+	private void ShowToast(string message)
+	{
+		if (_toast == null || string.IsNullOrWhiteSpace(message)) return;
+		_toast.CombatMode = _combatSession != null;
+		_toast.CombatBottomY = _combatSession != null && _combatOverlay != null
+			? _combatOverlay.JournalBottomInParent()
+			: 0f;
+		_toast.ShowMessage(message);
+	}
+
+	private void OnToastRequested(string message) => ShowToast(message);
 
 	private void OnLootNoteRead(NoteData note)
 	{
@@ -1091,6 +1244,7 @@ public partial class GameScreen : Control
 			_lootPanel = null;
 		}
 
+		MarkOverlayClosed();
 		UpdateHeaderButtons();
 		UpdatePlayerVisualPosition(_currentPlayerPos);
 	}
@@ -1127,6 +1281,8 @@ public partial class GameScreen : Control
 
 		var session = new CombatSession(_player, scaled);
 		_combatSession = session;
+		_phaseFlashNotified = false;
+		if (_toast != null) _toast.CombatMode = true;
 
 		_combatOverlay = new CombatOverlay
 		{
@@ -1225,6 +1381,8 @@ public partial class GameScreen : Control
 
 		_combatSession = null;
 		_combatEnemyId = "";
+		_phaseFlashNotified = false;
+		if (_toast != null) _toast.CombatMode = false;
 		Core.Instance.State.StateCurrent = GameState.GameRunning;
 		UpdateHeaderCombatState();
 
@@ -1338,18 +1496,20 @@ public partial class GameScreen : Control
 		return floor != null && floor.RoomEnemies.ContainsKey(pos.index);
 	}
 
-	private void MovePlayerTo((int floor, int index) pos)
+	internal void MovePlayerTo((int floor, int index) pos)
 	{
 		_currentPlayerPos = pos;
 		RegisterRoomVisit(pos.floor);
 		UpdatePlayerVisualPosition(pos);
 		UpdateLocationLabel();
 		SoundManager.SetAmbientDepth(pos.floor);
+		_dustMotes?.SetDepthFloor(pos.floor);
+		_atmosphere?.SetDepthFloor(pos.floor);
 	}
 
-	// ---- База игрока, пауза и сохранения ----
+	// ---- База игрока, лифт, пауза и сохранения ----
 
-	private void OpenBaseHub(int tab)
+	internal void OpenBaseHub(int tab)
 	{
 		if (_player == null || _baseHub != null || _combatSession != null) return;
 		if (_currentPlayerPos.floor != 100)
@@ -1396,11 +1556,73 @@ public partial class GameScreen : Control
 			_baseHub = null;
 		}
 
+		MarkOverlayClosed();
 		UpdateHeaderButtons();
 		UpdatePlayerVisualPosition(_currentPlayerPos);
 	}
 
+	internal void OpenElevatorPanel()
+	{
+		if (_player == null || _elevatorPanel != null || _combatSession != null || IsModalOpen) return;
+		if (_currentPlayerPos.floor == 100)
+		{
+			GameLog.Warn("OpenElevatorPanel: лифт вызывается только вне 100-го этажа");
+			return;
+		}
+
+		if (_baseState.GetLevel(StationId.Elevator) < 1)
+		{
+			GameLog.Warn("OpenElevatorPanel: лифт ещё не построен");
+			_toast?.ShowMessage("Лифт не построен (нужен ур. 1)");
+			return;
+		}
+
+		_elevatorPanel = new ElevatorPanel { Name = "ElevatorPanel" };
+		_scrollWrapper.AddChild(_elevatorPanel);
+		SoundManager.PlayUiOpen();
+		_elevatorPanel.Setup(_player, _baseState, _currentPlayerPos.floor);
+		_elevatorPanel.Closed += OnElevatorPanelClosed;
+		_elevatorPanel.TravelRequested += OnElevatorTravel;
+
+		UpdateHeaderButtons();
+		UpdatePlayerVisualPosition(_currentPlayerPos);
+		GameLog.Info($"Открыто окно лифта (этаж {_currentPlayerPos.floor}, ур. {_baseState.GetLevel(StationId.Elevator)})");
+	}
+
+	private void OnElevatorPanelClosed()
+	{
+		CloseElevatorPanel();
+	}
+
+	private void CloseElevatorPanel()
+	{
+		if (_elevatorPanel != null)
+		{
+			_elevatorPanel.Closed -= OnElevatorPanelClosed;
+			_elevatorPanel.TravelRequested -= OnElevatorTravel;
+			_scrollWrapper.RemoveChild(_elevatorPanel);
+			_elevatorPanel.QueueFree();
+			_elevatorPanel = null;
+		}
+
+		MarkOverlayClosed();
+		UpdateHeaderButtons();
+		UpdatePlayerVisualPosition(_currentPlayerPos);
+	}
+
+	private void OnElevatorTravel(int floor)
+	{
+		if (_currentPlayerPos.floor == 100) return;
+		TravelByElevator(floor);
+	}
+
 	private void OnBaseHubTravel(int floor)
+	{
+		TravelByElevator(floor);
+	}
+
+	/// <summary>Быстрый переход по лифту: переносит игрока, обновляет глубину/эмбиент и сохраняет на 100-м.</summary>
+	private void TravelByElevator(int floor)
 	{
 		FloorData? target = _worldFloors.FirstOrDefault(f => f.FloorNumber == floor);
 		if (target == null || target.Rooms.Count == 0)
@@ -1413,8 +1635,11 @@ public partial class GameScreen : Control
 		int stairIndex = target.Rooms.FindIndex(r => r.Contains("Stair"));
 		int targetIndex = stairIndex >= 0 && stairIndex < target.Rooms.Count ? stairIndex : 0;
 
-		CloseBaseHub();
+		if (_elevatorPanel != null) CloseElevatorPanel();
+		if (_baseHub != null) CloseBaseHub();
+
 		MovePlayerTo((floor, targetIndex));
+		SoundManager.PlayUiClose();
 		CenterCameraOnPlayer();
 		UpdateHeaderButtons();
 
@@ -1457,6 +1682,7 @@ public partial class GameScreen : Control
 		}
 
 		SoundManager.SetAmbientPaused(false);
+		MarkOverlayClosed();
 		UpdateHeaderButtons();
 		UpdatePlayerVisualPosition(_currentPlayerPos);
 	}

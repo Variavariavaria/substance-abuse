@@ -64,6 +64,7 @@ public partial class CombatOverlay : Control
     private bool _phaseBadgeShown;
     private bool _suppressJournalFx;
     private int _floatIndex;
+    private readonly List<(Button Button, ActionData Action)> _actionSlots = new();
 
     private Label _header = null!;
     private Label _initiativeLabel = null!;
@@ -98,6 +99,62 @@ public partial class CombatOverlay : Control
         BuildUi();
     }
 
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (_session == null) return;
+        if (@event is not InputEventKey key || !key.Pressed || key.Echo) return;
+
+        Control? focusOwner = GetViewport().GuiGetFocusOwner() as Control;
+        if (GameScreen.IsTextInputFocused(focusOwner)) return;
+
+        int slot = SlotFromKey(key.Keycode);
+        if (slot > 0)
+        {
+            if (TryTriggerActionByHotkey(slot)) GetViewport().SetInputAsHandled();
+            return;
+        }
+
+        if (_session.Outcome != CombatOutcome.InProgress &&
+            key.Keycode is Key.Enter or Key.KpEnter or Key.Space &&
+            _continueButton != null && _continueButton.Visible)
+        {
+            GetViewport().SetInputAsHandled();
+            _continueButton.EmitSignal(BaseButton.SignalName.Pressed);
+        }
+    }
+
+    private static int SlotFromKey(Key key)
+    {
+        int code = (int)key;
+        if (code >= (int)Key.Key1 && code <= (int)Key.Key9) return code - (int)Key.Key1 + 1;
+        if (code >= (int)Key.Kp1 && code <= (int)Key.Kp9) return code - (int)Key.Kp1 + 1;
+        return 0;
+    }
+
+    /// <summary>Нижняя граница журнала в координатах родителя (для позиционирования боевого тоста).</summary>
+    public float JournalBottomInParent()
+    {
+        if (_journal == null || !IsInsideTree() || GetParent() is not Control parent) return 0f;
+        return _journal.GetGlobalRect().End.Y - parent.GetGlobalRect().Position.Y;
+    }
+
+    /// <summary>Нажимает активное боевое действие по номеру слота 1–9 (в текущем порядке на экране).</summary>
+    public bool TryTriggerActionByHotkey(int slotIndex)
+    {
+        if (_session == null || _session.Outcome != CombatOutcome.InProgress || !_session.WaitingForPlayerInput)
+            return false;
+
+        int index = slotIndex - 1;
+        if (index < 0 || index >= _actionSlots.Count) return false;
+
+        (Button button, ActionData action) = _actionSlots[index];
+        if (button == null || !GodotObject.IsInstanceValid(button) || button.Disabled) return false;
+        if (!CanUse(action)) return false;
+
+        OnActionPressed(action);
+        return true;
+    }
+
     public void Bind(CombatSession session)
     {
         if (_session != null) return;
@@ -116,6 +173,7 @@ public partial class CombatOverlay : Control
         _lastEnemyHp = -1;
         _lastEnemySp = -1;
         _phaseBadgeShown = false;
+        _enemyPortrait?.SetFinalPhase(false);
 
         _suppressJournalFx = true;
         foreach (string line in session.Journal)
@@ -356,6 +414,7 @@ public partial class CombatOverlay : Control
         top.AddChild(info);
 
         var titleRow = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        titleRow.AddThemeConstantOverride("separation", 10);
         info.AddChild(titleRow);
 
         _enemyName = UiStyle.Header("");
@@ -372,6 +431,8 @@ public partial class CombatOverlay : Control
         _enemyReward = UiStyle.Small("", UiStyle.MutedText);
         _enemyReward.AddThemeFontSizeOverride("font_size", 12);
         _enemyReward.VerticalAlignment = VerticalAlignment.Center;
+        _enemyReward.HorizontalAlignment = HorizontalAlignment.Right;
+        _enemyReward.CustomMinimumSize = new Vector2(84, 0);
         titleRow.AddChild(_enemyReward);
 
         _enemyDescription = UiStyle.Small("", UiStyle.MutedText);
@@ -416,6 +477,7 @@ public partial class CombatOverlay : Control
 
     private void ShowDamageFeedback(string text, HitTint tint)
     {
+        if (_enemyPortrait != null) _enemyPortrait.PlayHitReaction();
         switch (tint)
         {
             case HitTint.Physical:
@@ -466,6 +528,15 @@ public partial class CombatOverlay : Control
         float height = _floatLayer.Size.Y;
         if (width <= 1f || height <= 1f) return;
 
+        // Безопасная зона: ниже строки «+XP», на уровне полосы HP; соседние метки разносятся по X.
+        Vector2 layerOrigin = _floatLayer.GetGlobalRect().Position;
+        float rewardBottom = _enemyReward != null
+            ? _enemyReward.GetGlobalRect().End.Y - layerOrigin.Y
+            : 0f;
+        float laneTop = rewardBottom + 6f;
+        int slot = _floatIndex % 2;
+        float baseY = laneTop + 12f;
+
         var label = new Label
         {
             Text = text,
@@ -474,18 +545,17 @@ public partial class CombatOverlay : Control
         };
         label.AddThemeFontSizeOverride("font_size", fontSize);
         label.AddThemeColorOverride("font_color", color);
-        label.AddThemeColorOverride("font_outline_color", new Color(0.05f, 0.05f, 0.04f, 0.9f));
-        label.AddThemeConstantOverride("outline_size", 4);
+        label.AddThemeColorOverride("font_outline_color", new Color(0.03f, 0.03f, 0.025f, 0.96f));
+        label.AddThemeConstantOverride("outline_size", 5);
         _floatLayer.AddChild(label);
-        label.Size = new Vector2(140, 26);
-        float baseX = width - 146f;
-        float baseY = Mathf.Max(0f, height * 0.40f) - 8f - (_floatIndex % 3) * 14f;
+        label.Size = new Vector2(132, 26);
+        float baseX = Mathf.Max(0f, width - 140f - slot * 82f);
         _floatIndex++;
         label.Position = new Vector2(baseX, baseY);
 
         Tween tween = CreateTween();
         tween.SetParallel(true);
-        tween.TweenProperty(label, "position", label.Position + new Vector2(0, -26), 0.65f)
+        tween.TweenProperty(label, "position", label.Position + new Vector2(0, -22), 0.65f)
             .SetTrans(Tween.TransitionType.Quad)
             .SetEase(Tween.EaseType.Out);
         tween.TweenProperty(label, "modulate:a", 0.0, 0.35f).SetDelay(0.35f);
@@ -609,6 +679,7 @@ public partial class CombatOverlay : Control
             _phaseBadgeShown = true;
             _phaseBadge.Visible = true;
             _enemyName.AddThemeColorOverride("font_color", UiStyle.DangerText);
+            if (_enemyPortrait != null) _enemyPortrait.SetFinalPhase(true);
             FlashCard(new Color(1f, 0.2f, 0.2f, 0.55f));
             ShakeCard();
             ShowFloatingText("ФАЗА II", new Color(1f, 0.45f, 0.45f), 20);
@@ -693,6 +764,7 @@ public partial class CombatOverlay : Control
             child.QueueFree();
         }
 
+        _actionSlots.Clear();
         if (_session == null) return;
 
         // Сетка действий остаётся на месте во время хода противника, но кнопки гаснут —
@@ -780,6 +852,7 @@ public partial class CombatOverlay : Control
             ActionData captured = action;
             button.Pressed += () => OnActionPressed(captured);
             _actionsPanel.AddChild(button);
+            _actionSlots.Add((button, captured));
         }
     }
 

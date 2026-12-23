@@ -24,6 +24,7 @@ public partial class Settings : Control
 	private Label _effectsValue = null!;
 	private OptionButton? _displayModeOption;
 	private CheckButton? _vsyncCheck;
+	private CheckButton? _atmosphereCheck;
 	private bool _loading;
 
 	public override void _Ready()
@@ -45,6 +46,7 @@ public partial class Settings : Control
 		_effectsValue = GetNode<Label>("%EffectsValue");
 		_displayModeOption = GetNodeOrNull<OptionButton>("%DisplayModeOption");
 		_vsyncCheck = GetNodeOrNull<CheckButton>("%VSyncCheck");
+		BuildAtmosphereToggle();
 
 		_audioTab.Pressed += () => ShowSection(SettingsSection.Audio);
 		_videoTab.Pressed += () => ShowSection(SettingsSection.Video);
@@ -58,6 +60,7 @@ public partial class Settings : Control
 		_effectsSlider.Value = SettingsStorage.EffectsVolume;
 		if (_displayModeOption != null) _displayModeOption.Selected = SettingsStorage.WindowMode;
 		if (_vsyncCheck != null) _vsyncCheck.ButtonPressed = SettingsStorage.VSync;
+		if (_atmosphereCheck != null) _atmosphereCheck.ButtonPressed = SettingsStorage.AtmosphereEnabled;
 		_loading = false;
 
 		_overallVolumeSlider.ValueChanged += _ => OnVolumeChanged();
@@ -65,6 +68,7 @@ public partial class Settings : Control
 		_effectsSlider.ValueChanged += _ => OnVolumeChanged();
 		if (_displayModeOption != null) _displayModeOption.ItemSelected += _ => OnVideoChanged();
 		if (_vsyncCheck != null) _vsyncCheck.Toggled += _ => OnVideoChanged();
+		if (_atmosphereCheck != null) _atmosphereCheck.Toggled += OnAtmosphereToggled;
 
 		BuildControlsTable();
 		ShowSection(SettingsSection.Audio);
@@ -103,11 +107,43 @@ public partial class Settings : Control
 		GameLog.Info($"Настройки: режим окна {SettingsStorage.WindowMode}, VSync {SettingsStorage.VSync}");
 	}
 
+	private void BuildAtmosphereToggle()
+	{
+		GridContainer? grid = _videoPanel.GetNodeOrNull<GridContainer>("VideoGrid");
+		if (grid == null) return;
+
+		var label = new Label
+		{
+			Text = "Атмосферные эффекты (зерно и виньетка)",
+			CustomMinimumSize = new Vector2(230, 0),
+			VerticalAlignment = VerticalAlignment.Center,
+			TooltipText = "Процедурное зерно, виньетка и реакция краёв на состояние героя",
+		};
+		grid.AddChild(label);
+
+		_atmosphereCheck = new CheckButton
+		{
+			Name = "AtmosphereCheck",
+			ButtonPressed = SettingsStorage.AtmosphereEnabled,
+			TooltipText = "Включить или выключить процедурную атмосферу",
+		};
+		grid.AddChild(_atmosphereCheck);
+	}
+
+	private void OnAtmosphereToggled(bool enabled)
+	{
+		if (_loading) return;
+		SettingsStorage.SetAtmosphere(enabled);
+	}
+
 	private void ShowSection(SettingsSection section)
 	{
 		_audioPanel.Visible = section == SettingsSection.Audio;
 		_videoPanel.Visible = section == SettingsSection.Video;
 		_controlsPanel.Visible = section == SettingsSection.Controls;
+		_audioTab.ButtonPressed = section == SettingsSection.Audio;
+		_videoTab.ButtonPressed = section == SettingsSection.Video;
+		_controlsTab.ButtonPressed = section == SettingsSection.Controls;
 	}
 
 	private void UpdateVolumeLabels()
@@ -128,6 +164,9 @@ public partial class Settings : Control
 			child.QueueFree();
 		}
 
+		// Плотнее, чтобы памятка по управлению целиком помещалась в рамку настроек при 1152x648.
+		_controlsPanel.AddThemeConstantOverride("separation", 8);
+
 		var title = new Label { Text = "Управление" };
 		title.AddThemeFontSizeOverride("font_size", 26);
 		title.AddThemeColorOverride("font_color", UiStyle.Accent);
@@ -140,16 +179,24 @@ public partial class Settings : Control
 
 		var grid = new GridContainer { Columns = 2, SizeFlagsHorizontal = SizeFlags.ExpandFill };
 		grid.AddThemeConstantOverride("h_separation", 16);
-		grid.AddThemeConstantOverride("v_separation", 10);
+		grid.AddThemeConstantOverride("v_separation", 3);
 		_controlsPanel.AddChild(grid);
 
 		(string key, string action)[] rows =
 		{
+			("W A S D / стрелки", "Шаг в соседнюю комнату; в «Лестничном пролёте» — вверх/вниз по этажам"),
+			("E / Enter", "Обыскать текущую комнату (если есть контейнеры)"),
+			("T", "Открыть торговца в текущей комнате"),
+			("B", "Открыть базу игрока (только на 100-м этаже)"),
+			("L", "Открыть окно лифта вне 100-го этажа (при построенном лифте)"),
+			("1–9", "В бою: нажать доступное действие по порядку на экране"),
+			("Enter / Space", "После боя: «Продолжить»"),
+			("Esc", "Закрыть окно / снять фокус с блокнота / пауза"),
 			("ЛКМ по комнате", "Перемещение по башне и вход в бой при встрече с врагом"),
 			("Ctrl + колесо / − +", "Масштаб карты башни"),
 			("СКМ (зажать и тянуть)", "Панорама карты"),
+			("Курсор у края карты", "Плавная панорама у верхнего/правого/нижнего края правой области"),
 			("Кнопка «К игроку»", "Центрировать камеру на текущем этаже"),
-			("Esc", "Снять фокус с блокнота / вернуться в главное меню"),
 		};
 
 		foreach ((string key, string action) in rows)
@@ -176,7 +223,7 @@ public partial class Settings : Control
 
 		var note = new Label
 		{
-			Text = "Переназначение клавиш появится в одном из следующих обновлений.",
+			Text = "Горячие клавиши не срабатывают, пока фокус в поле ввода текста. Переназначение клавиш появится позже.",
 			AutowrapMode = TextServer.AutowrapMode.WordSmart,
 		};
 		note.AddThemeFontSizeOverride("font_size", 12);
