@@ -1,7 +1,10 @@
 #nullable enable
+using System;
 using System.Collections.Generic;
 using Godot;
+using SubstanceAbuse.Base;
 using SubstanceAbuse.Combat.Data;
+using SubstanceAbuse.GameCore;
 using SubstanceAbuse.UI;
 
 namespace SubstanceAbuse.WorldGen;
@@ -27,6 +30,22 @@ public partial class RoomView : PanelContainer
 
 	private PanelContainer? _traderBadge;
 	private Label? _traderLabel;
+	private string _floorTag = "";
+	private RoomInteriorLayer? _interiorLayer;
+	private RoomInteriorKind _interiorKind = RoomInteriorKind.None;
+	private int _interiorVariant;
+	private bool _allContainersSearched;
+	private RoomFeatureData? _feature;
+	private PanelContainer? _featureBadge;
+	private Label? _featureLabel;
+	private SilhouetteIcon? _containerIcon;
+	private BaseState? _baseState;
+	private readonly int[] _baseLevels = new int[9];
+
+	public RoomFeatureData? Feature => _feature;
+	public bool AllContainersSearched => _allContainersSearched;
+	public RoomInteriorKind InteriorKind => _interiorKind;
+	public int InteriorVariant => _interiorVariant;
 
 	/// <summary>Янтарно-латунная рамка и бейдж торговца.</summary>
 	public const string TraderAmberBorder = "#d6a84a";
@@ -54,7 +73,28 @@ public partial class RoomView : PanelContainer
 		MouseDefaultCursorShape = CursorShape.PointingHand;
 		MouseEntered += OnMouseEntered;
 		MouseExited += OnMouseExited;
+		Resized += OnRoomResized;
 		ApplyVisualState();
+	}
+
+	public override void _ExitTree()
+	{
+		if (_baseState != null)
+		{
+			_baseState.Changed -= OnBaseStateChanged;
+			_baseState = null;
+		}
+
+		if (_containerLayer != null) _containerLayer.Resized -= PositionBadges;
+		Resized -= OnRoomResized;
+		MouseEntered -= OnMouseEntered;
+		MouseExited -= OnMouseExited;
+	}
+
+	private void OnRoomResized()
+	{
+		PositionBadges();
+		_interiorLayer?.QueueRedraw();
 	}
 
 	private void BuildContent()
@@ -86,6 +126,16 @@ public partial class RoomView : PanelContainer
 			MouseFilter = MouseFilterEnum.Ignore,
 		};
 		AddChild(_scrim);
+
+		// Процедурный интерьер комнаты: под текстом и бейджами, но поверх фона и затемнения.
+		_interiorLayer = new RoomInteriorLayer
+		{
+			Name = "RoomInteriorLayer",
+			Room = this,
+			MouseFilter = MouseFilterEnum.Ignore,
+		};
+		AddChild(_interiorLayer);
+		_interiorLayer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
 		var margin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
 		margin.AddThemeConstantOverride("margin_left", 6);
@@ -158,10 +208,11 @@ public partial class RoomView : PanelContainer
 		_traderLabel.AddThemeColorOverride("font_color", Color.FromHtml("#ffd88a"));
 		_traderBadge.AddChild(_traderLabel);
 
-		// Слой для маркера контейнеров в правом верхнем углу комнаты.
+		// Слой для маркеров в углах комнаты (контейнеры справа, событие слева).
 		_containerLayer = new Control { MouseFilter = MouseFilterEnum.Ignore };
 		AddChild(_containerLayer);
-		_containerLayer.Resized += PositionContainerBadge;
+		_containerLayer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+		_containerLayer.Resized += PositionBadges;
 
 		_containerBadge = new PanelContainer
 		{
@@ -175,15 +226,120 @@ public partial class RoomView : PanelContainer
 		var badgeRow = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
 		badgeRow.AddThemeConstantOverride("separation", 2);
 		_containerBadge.AddChild(badgeRow);
-		badgeRow.AddChild(SilhouetteIcon.Create(SilhouetteKind.ItemContainer, UiStyle.BuffText, 10, 10));
+		_containerIcon = SilhouetteIcon.Create(SilhouetteKind.ItemContainer, UiStyle.BuffText, 10, 10);
+		badgeRow.AddChild(_containerIcon);
 
 		_containerCountLabel = new Label { Text = "0", MouseFilter = MouseFilterEnum.Ignore };
 		_containerCountLabel.AddThemeFontSizeOverride("font_size", 10);
 		_containerCountLabel.AddThemeColorOverride("font_color", UiStyle.BuffText);
 		badgeRow.AddChild(_containerCountLabel);
 
+		_featureBadge = new PanelContainer { Visible = false, MouseFilter = MouseFilterEnum.Pass };
+		_featureBadge.AddThemeStyleboxOverride("panel",
+			UiStyle.CreateCardStyle(Color.FromHtml("#14201c"), Color.FromHtml("#7f9e93"), 4, 1, 2));
+		_containerLayer.AddChild(_featureBadge);
+
+		_featureLabel = new Label
+		{
+			Text = "◆",
+			HorizontalAlignment = HorizontalAlignment.Center,
+			VerticalAlignment = VerticalAlignment.Center,
+			MouseFilter = MouseFilterEnum.Ignore,
+		};
+		_featureLabel.AddThemeFontSizeOverride("font_size", 11);
+		_featureLabel.AddThemeColorOverride("font_color", Color.FromHtml("#c8d6cc"));
+		_featureBadge.AddChild(_featureLabel);
+
 		ApplyLabel();
 		ApplyVisualState();
+		RefreshInterior();
+	}
+
+	/// <summary>Пересчитывает кеш раскладки интерьера и перерисовывает слой (не в _Draw).</summary>
+	public void RefreshInterior()
+	{
+		UpdateInteriorCache();
+		_interiorLayer?.QueueRedraw();
+	}
+
+	private void UpdateInteriorCache()
+	{
+		_interiorKind = ResolveInteriorKind(RoomId, _floorTag);
+
+		int seedHash = 17;
+		string? worldSeed = Core.Instance?.Random.CurrentSeed;
+		if (!string.IsNullOrEmpty(worldSeed))
+		{
+			for (int i = 0; i < worldSeed!.Length; i++)
+				seedHash = unchecked(seedHash * 31 + worldSeed[i]);
+		}
+
+		int hash = unchecked(seedHash * 31 + FloorNumber * 97 + RoomIndex * 131 + RoomId.Length * 7);
+		int variant = (hash & 0x7FFFFFFF) % 3;
+
+		switch (_interiorKind)
+		{
+			case RoomInteriorKind.Occult:
+				if (RoomId == "Food_Occult_Tree") _interiorVariant = 1;
+				else if (RoomId == "Habitation_Occult_Window") _interiorVariant = 2;
+				else _interiorVariant = variant;
+				break;
+			case RoomInteriorKind.Food:
+				_interiorVariant = RoomId switch
+				{
+					"Food_Meatfridge" => 1,
+					"Food_Greenhouse" => 2,
+					_ => 0,
+				};
+				break;
+			case RoomInteriorKind.Medical:
+				_interiorVariant = RoomId is "Medical_Lab" or "Technical_Occult_Omniscience" ? 2 : variant % 2;
+				break;
+			case RoomInteriorKind.Stairwell:
+				_interiorVariant = variant % 2;
+				break;
+			default:
+				_interiorVariant = variant;
+				break;
+		}
+	}
+
+	private static RoomInteriorKind ResolveInteriorKind(string roomId, string floorTag)
+	{
+		if (string.IsNullOrEmpty(roomId) || roomId == "Empty") return RoomInteriorKind.None;
+		if (roomId == "PlayerBase_Center") return RoomInteriorKind.Base;
+		if (roomId is "Boss_Mid") return RoomInteriorKind.BossMid;
+		if (roomId is "Boss_Final") return RoomInteriorKind.BossFinal;
+		if (roomId == "Stairwell" || roomId == "Systems_Stairs" || roomId.Contains("Stair")) return RoomInteriorKind.Stairwell;
+		if (roomId is "Habitation_Occult_Window" or "Food_Occult_Tree") return RoomInteriorKind.Occult;
+		if (roomId == "Technical_Occult_Omniscience") return RoomInteriorKind.Medical;
+		if (roomId.StartsWith("Habitation_", StringComparison.Ordinal)) return RoomInteriorKind.Habitation;
+		if (roomId.StartsWith("Storage_", StringComparison.Ordinal)) return RoomInteriorKind.Storage;
+		if (roomId.StartsWith("Technical_", StringComparison.Ordinal) || roomId.StartsWith("Systems_", StringComparison.Ordinal))
+			return RoomInteriorKind.Technical;
+		if (roomId.StartsWith("Food_", StringComparison.Ordinal)) return RoomInteriorKind.Food;
+		if (roomId.StartsWith("Medical_", StringComparison.Ordinal)) return RoomInteriorKind.Medical;
+		if (roomId.StartsWith("Occult_", StringComparison.Ordinal)) return RoomInteriorKind.Occult;
+
+		return floorTag switch
+		{
+			"Habitation" => RoomInteriorKind.Habitation,
+			"Storage" => RoomInteriorKind.Storage,
+			"Technical" or "Systems" => RoomInteriorKind.Technical,
+			"Food" => RoomInteriorKind.Food,
+			"Medical" => RoomInteriorKind.Medical,
+			"Occult" => RoomInteriorKind.Occult,
+			"PlayerBase" => RoomInteriorKind.Base,
+			"Boss" => RoomInteriorKind.BossMid,
+			_ => RoomInteriorKind.None,
+		};
+	}
+
+	/// <summary>Вызывается слоем интерьера внутри его _Draw (без аллокаций).</summary>
+	public void PaintInterior(CanvasItem canvas)
+	{
+		RoomInteriorPainter.Draw(canvas, Size, _interiorKind, _interiorVariant, FloorNumber,
+			HasTrader, _allContainersSearched, _feature?.Resolved ?? false, _baseLevels);
 	}
 
 	/// <summary>Список контейнеров комнаты: по нему строится маркер необследованных контейнеров.</summary>
@@ -197,32 +353,111 @@ public partial class RoomView : PanelContainer
 	{
 		if (_containerBadge == null || _containerCountLabel == null) return;
 
+		int total = _containers?.Count ?? 0;
 		int count = LootActions.UnsearchedCount(_containers);
-		_containerBadge.Visible = count > 0 && RoomId != "Empty" && RoomId.Length > 0;
-		_containerCountLabel.Text = count.ToString();
-		_containerBadge.TooltipText = $"Контейнеров к обыску: {count}";
-		PositionContainerBadge();
-		CallDeferred(nameof(PositionContainerBadge));
+		_allContainersSearched = total > 0 && count == 0;
+		_containerBadge.Visible = total > 0 && RoomId != "Empty" && RoomId.Length > 0;
+
+		if (count > 0)
+		{
+			if (_containerIcon != null) _containerIcon.Visible = true;
+			_containerCountLabel.Text = count.ToString();
+			_containerCountLabel.AddThemeColorOverride("font_color", UiStyle.BuffText);
+			_containerBadge.AddThemeStyleboxOverride("panel",
+				UiStyle.CreateCardStyle(UiStyle.BuffBackground, UiStyle.BorderAccent, 4, 1, 2));
+			_containerBadge.TooltipText = $"Контейнеров к обыску: {count}";
+		}
+		else if (_allContainersSearched)
+		{
+			if (_containerIcon != null) _containerIcon.Visible = false;
+			_containerCountLabel.Text = "✓";
+			_containerCountLabel.AddThemeColorOverride("font_color", Color.FromHtml("#6b8a6c"));
+			_containerBadge.AddThemeStyleboxOverride("panel",
+				UiStyle.CreateCardStyle(Color.FromHtml("#141a14"), Color.FromHtml("#3f5241"), 4, 1, 2));
+			_containerBadge.TooltipText = "Комната обыскана — контейнеры пусты";
+		}
+
+		PositionBadges();
+		CallDeferred(nameof(PositionBadges));
+		UpdateScrimColor();
+		UpdateTooltip();
+		RefreshInterior();
 	}
 
-	private void PositionContainerBadge()
+	private void PositionBadges()
 	{
-		if (_containerBadge == null || _containerLayer == null) return;
+		if (_containerLayer == null) return;
 
-		_containerBadge.ResetSize();
-		Vector2 min = _containerBadge.GetCombinedMinimumSize();
-		_containerBadge.Size = min;
-		// Внутрь от рамки, чтобы не касаться золотой обводки текущей комнаты (2 px).
-		_containerBadge.Position = new Vector2(Mathf.Max(0f, _containerLayer.Size.X - min.X - 7f), 7f);
+		if (_containerBadge != null)
+		{
+			_containerBadge.ResetSize();
+			Vector2 min = _containerBadge.GetCombinedMinimumSize();
+			_containerBadge.Size = min;
+			// Внутрь от рамки, чтобы не касаться золотой обводки текущей комнаты (2 px).
+			_containerBadge.Position = new Vector2(Mathf.Max(0f, _containerLayer.Size.X - min.X - 7f), 7f);
+		}
+
+		if (_featureBadge != null)
+		{
+			_featureBadge.ResetSize();
+			Vector2 min = _featureBadge.GetCombinedMinimumSize();
+			_featureBadge.Size = min;
+			_featureBadge.Position = new Vector2(7f, 6f);
+		}
+	}
+
+	/// <summary>Привязывает событие комнаты (или null) и обновляет бейдж ◆ / тултип / интерьер.</summary>
+	public void SetFeature(RoomFeatureData? feature)
+	{
+		_feature = feature;
+		if (_featureBadge != null && _featureLabel != null)
+		{
+			bool show = feature != null && !feature.Resolved;
+			_featureBadge.Visible = show;
+			_featureLabel.TooltipText = feature != null ? $"{feature.Title}: {feature.Description}" : "";
+			_featureBadge.TooltipText = _featureLabel.TooltipText;
+			if (show) _featureLabel.Text = "◆";
+		}
+
+		PositionBadges();
+		UpdateTooltip();
+		RefreshInterior();
+	}
+
+	/// <summary>Передаёт состояние базы для диорамы 100-го этажа и подписывается на апгрейды.</summary>
+	public void SetBaseState(BaseState? state)
+	{
+		if (_baseState != null) _baseState.Changed -= OnBaseStateChanged;
+		_baseState = state;
+		if (_baseState != null) _baseState.Changed += OnBaseStateChanged;
+		RefreshBaseLevels();
+		RefreshInterior();
+	}
+
+	private void OnBaseStateChanged()
+	{
+		if (_interiorKind != RoomInteriorKind.Base) return;
+		RefreshBaseLevels();
+		_interiorLayer?.QueueRedraw();
+	}
+
+	private void RefreshBaseLevels()
+	{
+		for (int i = 0; i < _baseLevels.Length; i++)
+			_baseLevels[i] = _baseState?.GetLevel((StationId)i) ?? 0;
 	}
 
 	public void Setup(string roomId, int floorNumber, int roomIndex)
 	{
+		Setup(roomId, floorNumber, roomIndex, "");
+	}
+
+	public void Setup(string roomId, int floorNumber, int roomIndex, string floorTag)
+	{
 		RoomId = roomId;
 		FloorNumber = floorNumber;
 		RoomIndex = roomIndex;
-
-		TooltipText = $"{RoomId}\nЭтаж {FloorNumber}, комната {RoomIndex}";
+		_floorTag = floorTag ?? "";
 
 		// Пустая заглушка невидима и не ловит клики.
 		if (RoomId == "Empty")
@@ -235,18 +470,19 @@ public partial class RoomView : PanelContainer
 		Visible = true;
 		ApplyLabel();
 		ApplyVisualState();
+		UpdateTooltip();
 		UpdateContainerBadge();
+		RefreshInterior();
 	}
 
 	/// <summary>Показывает или убирает противника в комнате.</summary>
 	public void SetEnemy(EnemyData? enemy)
 	{
 		Enemy = enemy;
-		TooltipText = Enemy == null
-			? $"{RoomId}\nЭтаж {FloorNumber}, комната {RoomIndex}"
-			: $"{RoomId}\nЭтаж {FloorNumber}, комната {RoomIndex}\nВраг: {Enemy.EnemyName}";
 		ApplyLabel();
 		ApplyVisualState();
+		UpdateTooltip();
+		RefreshInterior();
 	}
 
 	/// <summary>Показывает или убирает торговца в комнате.</summary>
@@ -255,6 +491,31 @@ public partial class RoomView : PanelContainer
 		Trader = trader;
 		ApplyLabel();
 		ApplyVisualState();
+		UpdateTooltip();
+		RefreshInterior();
+	}
+
+	private void UpdateTooltip()
+	{
+		if (string.IsNullOrEmpty(RoomId) || RoomId == "Empty") return;
+
+		string text = $"{UiStyle.GetRoomDisplayName(RoomId)}\nЭтаж {FloorNumber}, комната {RoomIndex}";
+		string flavor = RoomContentCatalog.GetRoomFlavor(RoomId, _floorTag, FloorNumber);
+		if (!string.IsNullOrWhiteSpace(flavor)) text += $"\n{flavor}";
+
+		if (HasEnemy) text += $"\nВраг: {Enemy!.EnemyName}";
+		if (HasTrader) text += $"\nТорговец: {Trader!.TraderName}";
+		if (_feature != null)
+		{
+			text += _feature.Resolved
+				? $"\n◆ {_feature.Title}: осмотрено"
+				: $"\n◆ {_feature.Title}: доступно событие";
+		}
+
+		int unsearched = LootActions.UnsearchedCount(_containers);
+		if (unsearched > 0) text += $"\nКонтейнеров к обыску: {unsearched}";
+		else if (_allContainersSearched) text += "\n✓ Комната обыскана";
+		TooltipText = text;
 	}
 
 	/// <summary>Подсветка комнаты, в которой сейчас стоит игрок.</summary>
@@ -290,12 +551,23 @@ public partial class RoomView : PanelContainer
 		if (_traderBadge != null)
 			_traderBadge.Visible = HasTrader;
 
-		if (_scrim != null)
+		UpdateScrimColor();
+	}
+
+	private void UpdateScrimColor()
+	{
+		if (_scrim == null) return;
+
+		if (HasEnemy)
 		{
-			_scrim.Color = HasEnemy
-				? new Color(0.15f, 0.055f, 0.055f, IsBoss ? 0.58f : 0.46f)
-				: new Color(0.06f, 0.07f, 0.055f, 0.40f);
+			_scrim.Color = new Color(0.15f, 0.055f, 0.055f, IsBoss ? 0.58f : 0.46f);
+			return;
 		}
+
+		// Полностью обысканные комнаты чуть глуше, чтобы силуэт интерьера не спорил с ✓.
+		_scrim.Color = _allContainersSearched
+			? new Color(0.045f, 0.055f, 0.045f, 0.50f)
+			: new Color(0.06f, 0.07f, 0.055f, 0.40f);
 	}
 
 	private void ApplyVisualState()

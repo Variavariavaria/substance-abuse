@@ -1,5 +1,6 @@
 #nullable enable
 using Godot;
+using SubstanceAbuse.Base;
 using SubstanceAbuse.Combat.Data;
 using SubstanceAbuse.Common;
 using SubstanceAbuse.UI;
@@ -70,7 +71,7 @@ public partial class FloorView : HBoxContainer
 		AddChild(_roomsArea);
 	}
 
-	public void Setup(FloorData? data)
+	public void Setup(FloorData? data, BaseState? baseState = null)
 	{
 		EnsureBuilt();
 
@@ -117,7 +118,7 @@ public partial class FloorView : HBoxContainer
 
 			_roomsArea.AddChild(roomInstance);
 
-			roomInstance.Setup(roomName, data.FloorNumber, roomIndex);
+			roomInstance.Setup(roomName, data.FloorNumber, roomIndex, data.Tag);
 
 			if (data.RoomEnemies.TryGetValue(roomIndex, out EnemyData? enemy))
 				roomInstance.SetEnemy(enemy);
@@ -128,6 +129,10 @@ public partial class FloorView : HBoxContainer
 			if (data.RoomTraders.TryGetValue(roomIndex, out TraderData? trader))
 				roomInstance.SetTrader(trader);
 
+			if (data.RoomFeatures.TryGetValue(roomIndex, out RoomFeatureData? feature))
+				roomInstance.SetFeature(feature);
+
+			roomInstance.SetBaseState(baseState);
 			RoomViews.Add(roomInstance);
 
 			roomInstance.Position = new Vector2(x, 0f);
