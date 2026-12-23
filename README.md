@@ -19,7 +19,8 @@
   1 химия) и 13 компонентов/ценностей.
 - **База (`Base/`, `UI/BaseHubPanel.cs`):** этаж 100 — 9 станций (Кровать, Верстак, Кухня, Лаборатория,
   Водоснабжение, Отопление, Электроснабжение, Лифт, Дверь), 14 рецептов, разбор предметов, отдых, сбор воды,
-  лифт по достигнутым опорным этажам.
+  лифт по достигнутым опорным этажам. Вне 100-го этажа лифт открывается компактным окном `UI/ElevatorPanel.cs`
+  (кнопка «На базу (100)» и достигнутые чекпоинты, включая финал на 0-м этаже).
 - **Торговец (`WorldGen/TraderCatalog.cs`, `UI/TraderPanel.cs`):** 3 бродячих торговца по полосам глубины,
   покупка/продажа за жетоны.
 - **Диалог и финал:** ветвистый диалог с Сущностью (`UIElements/Dialogue/`), 2 победные концовки и поражение
@@ -27,11 +28,17 @@
 - **Сложность:** «Щадящая» (0.75×), «Обычная» (1.0×), «Кошмар» (1.35× HP / 1.25× урон / 1.25× опыт).
 - **Сохранения:** JSON в `user://save_slot_1.json` — сид, игрок, блокнот, база, дифф мира (побеждённые враги,
   осмотренные контейнеры, остатки стока торговцев).
-- **Звук (`Audio/SoundManager.cs`):** процедурный синтез `AudioStreamWav` без внешних файлов — эмбиент башни
-  (ниже этаж — ниже тон), UI, шаги, лут, бой, вторая фаза босса, хтонические реплики. Шины `Music`/`SFX`
+- **Звук (`Audio/SoundManager.cs`):** процедурный синтез `AudioStreamWav` без внешних файлов — 17 SFX
+  (UI, шаги, лут, бой, вторая фаза босса, хтонические реплики) и зацикленный 2-секундный эмбиент башни
+  (ниже этаж — ниже тон), с fade-краями 6 мс и пиком каждого буфера < 0.90. Шины `Music`/`SFX`
   создаются при старте; громкость — сохранённые настройки `user://settings.cfg`.
+- **Атмосфера (`UI/AtmosphereOverlay.cs`, `UI/DustMotesLayer.cs`, `UI/SilhouetteIcon.cs`):** процедурный
+  шейдер плёночного зерна и виньетки (центр всегда чистый; края реагируют на низкую менталку, низкое HP,
+  глубину ниже 40-го этажа и вторую фазу Субстанции), 30 медленных пылинок в меню/старте/карте и
+  ожившие силуэты портретов (дыхание, вспышка/отдача при попадании, усиленный пульс нимба и глаз в ФАЗЕ II).
+  Отключается тумблером «Атмосферные эффекты» во вкладке «Видео» настроек.
 - **UI:** единая приглушённая палитра `UI/UiStyle.cs`, процедурные силуэты `UI/SilhouetteIcon.cs`,
-  меню, настройки, экран старта, HUD-панели, окно паузы, тосты.
+  меню, настройки, экран старта, HUD-панели, окно паузы, тосты (в бою смещаются к нижнему краю журнала).
 
 ## Требования
 
@@ -51,6 +58,27 @@ godot --path .
 
 Главная сцена — `UIElements/MainMenu/MainMenu.tscn` (запускается автоматически).
 Первый запуск в редакторе импортирует ассеты (`room_bg.png`, `vtyk.png` и др.).
+
+### Управление
+
+| Клавиша / мышь | Действие |
+|---|---|
+| ЛКМ по комнате | Перемещение по башне и вход в бой при встрече с врагом |
+| `W A S D` / стрелки | Шаг в соседнюю комнату; в «Лестничном пролёте» — вверх/вниз по этажам |
+| `E` / `Enter` | Обыскать текущую комнату (если есть необследованные контейнеры) |
+| `T` | Открыть торговца в текущей комнате |
+| `B` | Открыть базу игрока (только на 100-м этаже) |
+| `L` | Открыть окно лифта вне 100-го этажа (при построенном лифте) |
+| `1–9` | В бою: нажать доступное действие по порядку на экране |
+| `Enter` / `Space` | На экране результата боя: «Продолжить» |
+| `Esc` | Закрыть окно (обыск/база/торговец/лифт/пауза), снять фокус с блокнота или открыть паузу |
+| `Ctrl + колесо` / `−` `+` | Масштаб карты башни |
+| СКМ (зажать и тянуть) | Панорама карты |
+| Курсор у верхнего/правого/нижнего края правой области | Плавная панорама карты (не в бою и не поверх модалок) |
+| Кнопка «К игроку» | Центрировать камеру на текущем этаже |
+
+Горячие клавиши игнорируются, пока фокус находится в поле ввода текста (`TextEdit`/`LineEdit`, например
+в «Записках» или строке сида). Полный список также показан во вкладке «Управление» экрана «Настройки».
 
 ### Отладочные клавиши (только DEBUG-сборка)
 
@@ -79,9 +107,11 @@ godot --headless --path . -- --player-selftest
 godot --headless --path . -- --loot-selftest
 godot --headless --path . -- --base-selftest
 godot --headless --path . -- --endgame-selftest
+godot --headless --path . -- --release-selftest
 
-# Баланс-симулятор: детерминированные автобои по полосам глубины и 3 сложностям,
-# печатает строки с префиксом BAL (win-rate, остатки HP/SP, раунды, фаза 2 босса).
+# Баланс-симулятор: детерминированные автобои (40 боёв на роль × 3 роли = 120 боёв на строку)
+# по полосам глубины и 3 сложностям; печатает строки с префиксом BAL (win-rate, остатки HP/SP,
+# раунды, срабатывание 2-й фазы босса, win-rate по ролям).
 godot --headless --path . -- --balance-sim
 ```
 
@@ -89,27 +119,28 @@ godot --headless --path . -- --balance-sim
 
 ```
 GameCore/     ядро: autoload Core, RNG (детерминированный по сиду), EventBus, SceneLoader,
-              GameStateManager, SettingsStorage, SaveSystem, SaveData, RunStats (сложность/статистика)
+			  GameStateManager, SettingsStorage, SaveSystem, SaveData, RunStats (сложность/статистика)
 Common/       GameLog — логирование с автоподстановкой класса/метода
 Characters/   PlayerData, NotebookData, NoteData, NoteCatalog (16 записок)
 Items/        ItemData, WeaponData, ArmorData, ConsumableData, ItemCategory, ItemCatalog (34 предмета)
 Combat/       Data/ (EffectData, ActionData, EnemyData, CombatCatalog), Logic/ (CombatSession, EnemyAI,
-              ICombatant, PlayerCombatant, EnemyCombatant), UI/ (CombatOverlay), Dev/ (CombatSelfTest)
+			  ICombatant, PlayerCombatant, EnemyCombatant), UI/ (CombatOverlay), Dev/ (CombatSelfTest)
 Base/         StationId, StationCatalog, StationDefinition, ResourceCost, RecipeData, RecipeCatalog,
-              BaseState, BaseActions — 9 станций, 14 рецептов, крафт/разбор/отдых/вода/лифт
+			  BaseState, BaseActions — 9 станций, 14 рецептов, крафт/разбор/отдых/вода/лифт
 WorldGen/     WorldGenerator, WorldGraph, FloorData, FloorView, RoomView, PlayerView,
-              ContainerData, LootCatalog, LootWorldPopulator, LootActions, TraderData, TraderCatalog
-Audio/        SoundManager — процедурный синтез звуков и эмбиента
+			  ContainerData, LootCatalog, LootWorldPopulator, LootActions, TraderData, TraderCatalog
+Audio/        SoundManager — процедурный синтез 17 SFX и эмбиента, валидатор буферов
 UI/           GameScreen, CharacterSidebar, StatsPage, InventoryPage, NotebookPage, EquipmentSlotView,
-              BaseHubPanel, RoomLootPanel, TraderPanel, EndingPanel, PauseMenuPanel, ToastBanner,
-              UiStyle, SilhouetteIcon
-UIElements/   MainMenu, StartGame, Settings, Dialogue, Effects (FogOverlay)
-Dev/          PlayerDataSelfTest, LootSelfTest, BaseAndSaveSelfTest, EndgameSelfTest, BalanceSim, DevSeed
+			  BaseHubPanel, RoomLootPanel, TraderPanel, ElevatorPanel, EndingPanel, PauseMenuPanel, ToastBanner,
+			  AtmosphereOverlay, DustMotesLayer, UiStyle, SilhouetteIcon
+UIElements/   MainMenu, StartGame, Settings (Аудио / Видео / Управление), Dialogue, Effects (FogOverlay)
+Dev/          PlayerDataSelfTest, LootSelfTest, BaseAndSaveSelfTest, EndgameSelfTest, ReleaseSelfTest,
+			  BalanceSim, DevSeed
 waste/        старые/фоновые ассеты и заглушки, используемые сценами (vtyk.png, icon.svg)
 ```
 
 ## Сохранения и настройки
 
 - `user://save_slot_1.json` — сохранение забега (кнопка «Сохранить» в паузе/шапке, автосохранение на базе и после победы).
-- `user://settings.cfg` — громкость (Master/Music/SFX), режим окна, VSync.
+- `user://settings.cfg` — громкость (Master/Music/SFX), режим окна, VSync, атмосферные эффекты (`video/atmosphere`).
 - `user://metadata.json` — достижения, рекорд глубины.

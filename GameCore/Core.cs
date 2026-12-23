@@ -60,6 +60,11 @@ public partial class Core : Node
 			BalanceSim.Run();
 			GetTree().Quit();
 		}
+		else if (Array.IndexOf(args, "--release-selftest") >= 0)
+		{
+			ReleaseSelfTest.Run();
+			GetTree().Quit();
+		}
 #endif
 	}
 }
