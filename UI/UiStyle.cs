@@ -489,6 +489,8 @@ public static class UiStyle
 
 		public const string ToPlayer = "К игроку";
 		public const string Menu = "Меню";
+		public const string Base = "База";
+		public const string Elevator = "Лифт";
 		public const string Battle = "БОЙ";
 		public const string YourTurn = "Ваш ход";
 		public const string EnemyTurn = "Ход противника…";

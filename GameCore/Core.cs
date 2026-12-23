@@ -3,6 +3,7 @@ using System;
 using SubstanceAbuse.Common;
 #if DEBUG
 using SubstanceAbuse.Combat.Dev;
+using SubstanceAbuse.Dev;
 #endif
 namespace SubstanceAbuse.GameCore;
 public partial class Core : Node
@@ -41,6 +42,11 @@ public partial class Core : Node
 		else if (Array.IndexOf(args, "--loot-selftest") >= 0)
 		{
 			SubstanceAbuse.Dev.LootSelfTest.Run();
+			GetTree().Quit();
+		}
+		else if (Array.IndexOf(args, "--base-selftest") >= 0)
+		{
+			BaseAndSaveSelfTest.Run();
 			GetTree().Quit();
 		}
 #endif
