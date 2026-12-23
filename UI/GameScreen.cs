@@ -31,19 +31,24 @@ public partial class GameScreen : Control
 	private (int floor, int index) _currentPlayerPos = (100, 0);
 	private bool _isMoving = false;
 	private RoomView? _highlightedRoom;
+	private FloorView? _highlightedFloor;
 
-	// --- Переменные для зума ---
+	// --- Зум ---
 	private float _currentZoom = 1.0f;
 	private const float ZoomStep = 0.1f;
 	private const float MinZoom = 0.4f;
 	private const float MaxZoom = 1.8f;
 	private ScrollContainer _scrollContainer = null!;
 	private Control _scrollWrapper = null!;
+	private Control _worldCanvas = null!;
 	private bool _isDragging = false;
 
 	// --- Верхняя панель мира ---
 	private Label _locationLabel = null!;
 	private Label _zoomLabel = null!;
+	private Button _toPlayerButton = null!;
+	private Button _zoomOutButton = null!;
+	private Button _zoomInButton = null!;
 
 	private CombatSession? _combatSession;
 	private CombatOverlay? _combatOverlay;
@@ -57,7 +62,23 @@ public partial class GameScreen : Control
 	public override void _Ready()
 	{
 		SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+		BuildLayout();
 
+		if (_player == null)
+		{
+#if DEBUG
+			BindPlayer(DevSeed.CreateTestPlayer());
+#else
+			BindPlayer(new PlayerData());
+#endif
+		}
+
+		GenerateAndShowWorld();
+		CallDeferred(nameof(LogProportions));
+	}
+
+	private void BuildLayout()
+	{
 		var columns = new HBoxContainer
 		{
 			SizeFlagsHorizontal = SizeFlags.ExpandFill,
@@ -93,25 +114,39 @@ public partial class GameScreen : Control
 		};
 		rightColumn.AddChild(_scrollWrapper);
 
+		// Атмосферный фон под картой: ровный цвет + деликатный туман.
+		var backdrop = new ColorRect
+		{
+			Color = UiStyle.WorldBackground,
+			MouseFilter = MouseFilterEnum.Ignore,
+		};
+		_scrollWrapper.AddChild(backdrop);
+		backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+		AddWorldFog();
+
 		var scroll = new ScrollContainer
 		{
 			Name = "WorldScroll",
 			SizeFlagsHorizontal = SizeFlags.ExpandFill,
 			SizeFlagsVertical = SizeFlags.ExpandFill,
-			HorizontalScrollMode = ScrollContainer.ScrollMode.ShowNever,
+			HorizontalScrollMode = ScrollContainer.ScrollMode.Auto,
 			VerticalScrollMode = ScrollContainer.ScrollMode.Auto,
 		};
+		scroll.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
 		_scrollWrapper.AddChild(scroll);
 		scroll.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 		_scrollContainer = scroll;
 
-		var worldWrapper = new Control
+		_worldCanvas = new Control
 		{
-			Name = "WorldWrapper",
-			SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
-			SizeFlagsVertical = SizeFlags.ShrinkBegin,
+			Name = "WorldCanvas",
+			SizeFlagsHorizontal = SizeFlags.ExpandFill,
+			SizeFlagsVertical = SizeFlags.ExpandFill,
+			MouseFilter = MouseFilterEnum.Ignore,
 		};
-		scroll.AddChild(worldWrapper);
+		scroll.AddChild(_worldCanvas);
+		_worldCanvas.Resized += LayoutWorldCanvas;
 
 		var worldVBox = new VBoxContainer
 		{
@@ -119,25 +154,45 @@ public partial class GameScreen : Control
 			SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
 			SizeFlagsVertical = SizeFlags.ShrinkBegin,
 		};
-		worldVBox.AddThemeConstantOverride("separation", 20);
-		worldWrapper.AddChild(worldVBox);
+		worldVBox.AddThemeConstantOverride("separation", 8);
+		_worldCanvas.AddChild(worldVBox);
 
 		WorldArea = worldVBox;
-
 		Resized += LogProportions;
+	}
 
-		if (_player == null)
+	private void AddWorldFog()
+	{
+		try
 		{
-#if DEBUG
-			BindPlayer(DevSeed.CreateTestPlayer());
-#else
-			BindPlayer(new PlayerData());
-#endif
-		}
+			var fogScene = GD.Load<PackedScene>("res://UIElements/Effects/FogOverlay.tscn");
+			if (fogScene == null)
+			{
+				GameLog.Warn("GameScreen: FogOverlay.tscn не найден");
+				return;
+			}
 
-		GenerateAndShowWorld();
-		CallDeferred(nameof(LogProportions));
-		CallDeferred(nameof(CenterCameraOnPlayer));
+			Control fog = fogScene.Instantiate<Control>();
+			fog.Name = "WorldFog";
+			fog.MouseFilter = MouseFilterEnum.Ignore;
+			fog.Modulate = new Color(1f, 1f, 1f, 0.45f);
+
+			if (fog.GetNodeOrNull<ColorRect>("Fog") is { } fogRect &&
+			    fogRect.Material is ShaderMaterial material)
+			{
+				var tuned = (ShaderMaterial)material.Duplicate();
+				tuned.SetShaderParameter("fog_density", 0.35f);
+				tuned.SetShaderParameter("fog_speed", 0.008f);
+				fogRect.Material = tuned;
+			}
+
+			_scrollWrapper.AddChild(fog);
+			fog.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+		}
+		catch (Exception ex)
+		{
+			GameLog.Error(ex);
+		}
 	}
 
 	public void BindPlayer(PlayerData player)
@@ -156,9 +211,9 @@ public partial class GameScreen : Control
 
 	private PanelContainer BuildWorldHeaderBar()
 	{
-		var panel = new PanelContainer { CustomMinimumSize = new Vector2(0, 40) };
+		var panel = new PanelContainer { CustomMinimumSize = new Vector2(0, 42) };
 
-		var style = UiStyle.CreateCardStyle(UiStyle.HeaderBarBackground, UiStyle.BorderSubtle, 8, 4, 0);
+		StyleBoxFlat style = UiStyle.CreateCardStyle(UiStyle.HeaderBackground, UiStyle.BorderSubtle, 12, 4, 0);
 		style.BorderWidthLeft = 0;
 		style.BorderWidthTop = 0;
 		style.BorderWidthRight = 0;
@@ -166,51 +221,51 @@ public partial class GameScreen : Control
 		panel.AddThemeStyleboxOverride("panel", style);
 
 		var row = new HBoxContainer();
-		row.AddThemeConstantOverride("separation", 8);
+		row.AddThemeConstantOverride("separation", 6);
 		panel.AddChild(row);
 
 		_locationLabel = UiStyle.Body("Этаж 100 — База игрока");
+		_locationLabel.AddThemeFontSizeOverride("font_size", 14);
 		_locationLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
 		_locationLabel.VerticalAlignment = VerticalAlignment.Center;
 		_locationLabel.ClipText = true;
 		row.AddChild(_locationLabel);
 
-		var toPlayer = new Button { Text = UiStyle.Text.ToPlayer, TooltipText = "Центрировать карту на игроке" };
-		UiStyle.ApplyButtonTheme(toPlayer);
-		toPlayer.Pressed += CenterCameraOnPlayer;
-		row.AddChild(toPlayer);
+		_toPlayerButton = HeaderButton(UiStyle.Text.ToPlayer, "Центрировать карту на игроке", CenterCameraOnPlayer);
+		row.AddChild(_toPlayerButton);
 
-		var zoomOut = new Button { Text = "−", TooltipText = "Уменьшить масштаб" };
-		UiStyle.ApplyButtonTheme(zoomOut);
-		zoomOut.Pressed += () => ChangeZoom(-ZoomStep);
-		row.AddChild(zoomOut);
+		_zoomOutButton = HeaderButton("−", "Уменьшить масштаб", () => ChangeZoom(-ZoomStep));
+		row.AddChild(_zoomOutButton);
 
 		_zoomLabel = UiStyle.Body("100%");
-		_zoomLabel.CustomMinimumSize = new Vector2(52, 0);
+		_zoomLabel.AddThemeFontSizeOverride("font_size", 14);
+		_zoomLabel.CustomMinimumSize = new Vector2(50, 0);
 		_zoomLabel.HorizontalAlignment = HorizontalAlignment.Center;
 		_zoomLabel.VerticalAlignment = VerticalAlignment.Center;
 		row.AddChild(_zoomLabel);
 
-		var zoomIn = new Button { Text = "+", TooltipText = "Увеличить масштаб" };
-		UiStyle.ApplyButtonTheme(zoomIn);
-		zoomIn.Pressed += () => ChangeZoom(ZoomStep);
-		row.AddChild(zoomIn);
+		_zoomInButton = HeaderButton("+", "Увеличить масштаб", () => ChangeZoom(ZoomStep));
+		row.AddChild(_zoomInButton);
 
-		var menu = new Button { Text = UiStyle.Text.Menu, TooltipText = "Esc — в главное меню" };
-		UiStyle.ApplyButtonTheme(menu);
-		menu.Pressed += GoToMainMenu;
-		row.AddChild(menu);
+		row.AddChild(HeaderButton(UiStyle.Text.Menu, "Esc — в главное меню", GoToMainMenu));
 
 		return panel;
 	}
 
-	// Этот метод обновляет позицию маркера каждый кадр, чтобы он не отставал при зуме/скролле
+	private static Button HeaderButton(string text, string tooltip, Action onPressed)
+	{
+		var button = new Button { Text = text, TooltipText = tooltip };
+		button.AddThemeFontSizeOverride("font_size", 13);
+		UiStyle.ApplyButtonTheme(button);
+		button.Pressed += onPressed;
+		return button;
+	}
+
+	// Обновляем позицию маркера каждый кадр, чтобы он не отставал при зуме/скролле.
 	public override void _Process(double delta)
 	{
 		if (_playerView != null && _floorViews.Count > 0 && !_isMoving)
-		{
 			UpdatePlayerVisualPosition(_currentPlayerPos);
-		}
 	}
 
 	public override void _Input(InputEvent @event)
@@ -258,7 +313,6 @@ public partial class GameScreen : Control
 			_scrollContainer.ScrollHorizontal -= (int)mouseMotion.Relative.X;
 			_scrollContainer.ScrollVertical -= (int)mouseMotion.Relative.Y;
 			GetViewport().SetInputAsHandled();
-			return;
 		}
 	}
 
@@ -328,23 +382,13 @@ public partial class GameScreen : Control
 		float newZoom = Mathf.Clamp(_currentZoom + zoomDelta, MinZoom, MaxZoom);
 		if (Mathf.IsEqualApprox(newZoom, _currentZoom)) return;
 
-		Control? wrapper = WorldArea.GetParentOrNull<Control>();
-		if (wrapper == null)
-		{
-			GameLog.Error("HandleZoom: у WorldArea нет родителя Control");
-			return;
-		}
-
-		Vector2 localMousePos = wrapper.GetGlobalTransform().AffineInverse() * mousePosGlobal;
-		Vector2 worldPointBefore = localMousePos / _currentZoom;
+		Vector2 localMousePos = _worldCanvas.GetGlobalTransform().AffineInverse() * mousePosGlobal;
+		Vector2 worldPointBefore = (localMousePos - WorldArea.Position) / _currentZoom;
 
 		_currentZoom = newZoom;
-		WorldArea.Scale = new Vector2(_currentZoom, _currentZoom);
+		LayoutWorldCanvas();
 
-		Vector2 baseSize = WorldArea.GetCombinedMinimumSize();
-		wrapper.CustomMinimumSize = baseSize * _currentZoom;
-
-		Vector2 newLocalMousePos = worldPointBefore * _currentZoom;
+		Vector2 newLocalMousePos = WorldArea.Position + worldPointBefore * _currentZoom;
 		Vector2 scrollDelta = newLocalMousePos - localMousePos;
 
 		_scrollContainer.ScrollHorizontal += (int)scrollDelta.X;
@@ -352,6 +396,22 @@ public partial class GameScreen : Control
 
 		if (_zoomLabel != null) _zoomLabel.Text = $"{_currentZoom * 100:0}%";
 		GameLog.Info($"Зум: {_currentZoom:0.00}");
+	}
+
+	/// <summary>Масштабирует башню и центрирует её по горизонтали внутри области прокрутки.</summary>
+	private void LayoutWorldCanvas()
+	{
+		if (_worldCanvas == null || WorldArea == null) return;
+
+		Vector2 baseSize = WorldArea.GetCombinedMinimumSize();
+		if (baseSize.X <= 0 || baseSize.Y <= 0) return;
+
+		Vector2 scaled = baseSize * _currentZoom;
+		_worldCanvas.CustomMinimumSize = scaled;
+
+		float x = Mathf.Max(0f, (_worldCanvas.Size.X - scaled.X) / 2f);
+		WorldArea.Position = new Vector2(x, 0f);
+		WorldArea.Scale = new Vector2(_currentZoom, _currentZoom);
 	}
 
 	private void CenterCameraOnPlayer()
@@ -432,14 +492,6 @@ public partial class GameScreen : Control
 				}
 			}
 
-			Control? wrapper = WorldArea.GetParentOrNull<Control>();
-			if (wrapper == null)
-			{
-				GameLog.Error("GenerateAndShowWorld: у WorldArea нет родителя Control");
-				return;
-			}
-			wrapper.CustomMinimumSize = WorldArea.GetCombinedMinimumSize();
-
 			// Создаем игрока
 			if (_playerView != null)
 			{
@@ -447,10 +499,9 @@ public partial class GameScreen : Control
 				_playerView.QueueFree();
 			}
 			_playerView = new PlayerView();
-			AddChild(_playerView); // Добавляем прямо в GameScreen, поверх всех контейнеров
+			AddChild(_playerView);
 
-			// Отложенно ставим игрока, когда Godot просчитает координаты комнат
-			CallDeferred(nameof(SnapPlayerToCurrentRoom));
+			CallDeferred(nameof(AfterWorldBuilt));
 
 			GameLog.Info("Визуализация мира успешно завершена!");
 		}
@@ -458,6 +509,22 @@ public partial class GameScreen : Control
 		{
 			GameLog.Error(ex);
 		}
+	}
+
+	private async void AfterWorldBuilt()
+	{
+		LayoutWorldCanvas();
+		if (IsInsideTree()) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+		if (!IsInsideTree()) return;
+
+		LayoutWorldCanvas();
+		SnapPlayerToCurrentRoom();
+
+		if (IsInsideTree()) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+		if (!IsInsideTree()) return;
+
+		LayoutWorldCanvas();
+		CenterCameraOnPlayer();
 	}
 
 	private void SnapPlayerToCurrentRoom()
@@ -497,7 +564,7 @@ public partial class GameScreen : Control
 				FloorData? entered = _worldFloors.FirstOrDefault(
 					f => f.FloorNumber == _currentPlayerPos.floor);
 				if (entered != null &&
-					entered.RoomEnemies.TryGetValue(_currentPlayerPos.index, out EnemyData? ambush))
+				    entered.RoomEnemies.TryGetValue(_currentPlayerPos.index, out EnemyData? ambush))
 				{
 					GameLog.Info($"В комнате противник: {ambush.EnemyName}");
 					StartCombat(_currentPlayerPos, ambush);
@@ -530,24 +597,30 @@ public partial class GameScreen : Control
 
 		RoomView room = floorView.RoomViews[pos.index];
 
-		// 1. Вычисляем точку с учетом масштаба (используем матрицу трансформации комнаты)
+		// Вычисляем точку с учетом масштаба (матрица трансформации комнаты).
 		Vector2 spawnPoint = room.GetGlobalTransform() * room.GetPlayerSpawnPosition();
 
-		// 2. Ставим игрока в эту точку
 		_playerView.GlobalPosition = spawnPoint;
-
-		// 3. Масштабируем самого игрока так же, как и карту
 		_playerView.Scale = new Vector2(_currentZoom, _currentZoom);
 
-		// 4. Маркер TopLevel — сам по себе не обрезается ScrollContainer-ом.
+		// Маркер TopLevel — сам по себе не обрезается ScrollContainer-ом.
 		// Прячем его во время боя и когда точка вышла за видимую область карты.
-		_playerView.Visible = _combatSession == null && IsMarkerInsideWorldView(spawnPoint);
+		_playerView.Visible = _combatSession == null &&
+		                      IsMarkerInsideWorldView(spawnPoint) &&
+		                      room.Visible;
 
 		if (!ReferenceEquals(_highlightedRoom, room))
 		{
 			_highlightedRoom?.SetPlayerCurrent(false);
 			room.SetPlayerCurrent(true);
 			_highlightedRoom = room;
+		}
+
+		if (!ReferenceEquals(_highlightedFloor, floorView))
+		{
+			_highlightedFloor?.SetCurrentFloor(false);
+			floorView.SetCurrentFloor(true);
+			_highlightedFloor = floorView;
 		}
 	}
 
@@ -557,13 +630,19 @@ public partial class GameScreen : Control
 		Rect2 view = _scrollContainer.GetGlobalRect();
 		if (view.Size.X <= 0 || view.Size.Y <= 0) return true;
 
-		var markerRect = new Rect2(spawnPoint, new Vector2(16, 28) * _currentZoom);
+		var markerRect = new Rect2(spawnPoint, new Vector2(PlayerView.TokenWidth, PlayerView.TokenHeight) * _currentZoom);
 		return view.Encloses(markerRect);
 	}
 
 	private void UpdateLocationLabel()
 	{
 		if (_locationLabel == null) return;
+
+		if (_combatSession != null)
+		{
+			_locationLabel.Text = UiStyle.Text.BattleLocation(_currentPlayerPos.floor);
+			return;
+		}
 
 		FloorData? floor = _worldFloors.FirstOrDefault(f => f.FloorNumber == _currentPlayerPos.floor);
 		if (floor == null || _currentPlayerPos.index < 0 || _currentPlayerPos.index >= floor.Rooms.Count)
@@ -573,6 +652,17 @@ public partial class GameScreen : Control
 		}
 
 		_locationLabel.Text = UiStyle.Text.Location(floor.FloorNumber, floor.Rooms[_currentPlayerPos.index]);
+	}
+
+	private void UpdateHeaderCombatState()
+	{
+		bool inCombat = _combatSession != null;
+		if (_toPlayerButton != null) _toPlayerButton.Disabled = inCombat;
+		if (_zoomOutButton != null) _zoomOutButton.Disabled = inCombat;
+		if (_zoomInButton != null) _zoomInButton.Disabled = inCombat;
+		if (_zoomLabel != null)
+			_zoomLabel.AddThemeColorOverride("font_color", inCombat ? UiStyle.MutedText : UiStyle.TextColor);
+		UpdateLocationLabel();
 	}
 
 	private FloorView? FindFloorView(int floorNumber) =>
@@ -614,6 +704,7 @@ public partial class GameScreen : Control
 		_combatOverlay.MainMenuRequested += OnCombatMainMenu;
 
 		Core.Instance.State.StateCurrent = GameState.Combat;
+		UpdateHeaderCombatState();
 		GameLog.Info($"Начался бой с {enemyData.EnemyName} (этаж {pos.floor}, комната {pos.index})");
 		session.Start();
 	}
@@ -662,11 +753,11 @@ public partial class GameScreen : Control
 
 		_combatSession = null;
 		Core.Instance.State.StateCurrent = GameState.GameRunning;
+		UpdateHeaderCombatState();
 
 		// Возвращаем маркер и пересчитываем его позицию после боя.
 		if (_playerView != null) _playerView.Visible = true;
 		SnapPlayerToCurrentRoom();
-		UpdateLocationLabel();
 	}
 
 	private void RemoveEnemyFromRoom((int floor, int index) pos)
