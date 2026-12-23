@@ -200,15 +200,19 @@ public partial class SilhouetteIcon : Control
         FillEllipse(new Vector2(w * 0.5f, h * 0.56f), w * 0.50f, h * 0.46f, new Color(0.02f, 0.025f, 0.02f, 0.55f));
         FillEllipse(new Vector2(w * 0.5f, h * 0.60f), w * 0.38f, h * 0.36f, new Color(0.03f, 0.035f, 0.03f, 0.65f));
 
+        // Слабый холодно-оливковый контровой ореол, отделяющий фигуру от тьмы.
+        FillEllipse(new Vector2(w * 0.5f, h * 0.60f), w * 0.41f, h * 0.45f, new Color(0.34f, 0.38f, 0.28f, 0.20f));
+        FillEllipse(new Vector2(w * 0.5f, h * 0.58f), w * 0.31f, h * 0.38f, new Color(0.46f, 0.50f, 0.36f, 0.15f));
+
         // Надтреснутый нимб над головой (две дуги с разрывом).
         Vector2 halo = new(w * 0.5f, h * 0.14f);
-        Color haloColor = new(0.80f, 0.77f, 0.62f, 0.55f);
+        Color haloColor = new(0.80f, 0.77f, 0.62f, 0.62f);
         float haloRadius = w * 0.125f;
-        DrawArc(halo, haloRadius, 0.30f, Mathf.Pi - 0.30f, 16, haloColor, 1.5f, true);
-        DrawArc(halo, haloRadius, Mathf.Pi + 0.30f, Mathf.Tau - 0.30f, 16, haloColor, 1.5f, true);
+        DrawArc(halo, haloRadius, 0.30f, Mathf.Pi - 0.30f, 16, haloColor, 1.6f, true);
+        DrawArc(halo, haloRadius, Mathf.Pi + 0.30f, Mathf.Tau - 0.30f, 16, haloColor, 1.6f, true);
 
         // Высокий балахон с капюшоном.
-        Color robeColor = Color.FromHtml("#0e110c");
+        Color robeColor = Color.FromHtml("#151911");
         Vector2[] robe =
         {
             new(w * 0.20f, h), new(w * 0.22f, h * 0.80f), new(w * 0.28f, h * 0.56f),
@@ -217,7 +221,7 @@ public partial class SilhouetteIcon : Control
             new(w * 0.78f, h * 0.80f), new(w * 0.80f, h),
         };
         DrawColoredPolygon(robe, robeColor);
-        Stroke(robe, new Color(0.28f, 0.30f, 0.25f, 0.45f), 1.0f);
+        Stroke(robe, new Color(0.46f, 0.51f, 0.37f, 0.62f), 1.3f);
 
         // Внутренняя дымка для ощущения размытости.
         Vector2[] inner =

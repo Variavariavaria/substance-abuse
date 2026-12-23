@@ -31,6 +31,8 @@ public partial class CombatOverlay : Control
     private CombatSession? _session;
     private PlayerData? _playerData;
     private bool _enemyTurnPending;
+    private readonly System.Collections.Generic.List<string> _journalEntries = new();
+    private bool _journalNeedsTrim;
 
     private Label _header = null!;
     private Label _initiativeLabel = null!;
@@ -129,8 +131,8 @@ public partial class CombatOverlay : Control
         var margin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
         margin.AddThemeConstantOverride("margin_left", 14);
         margin.AddThemeConstantOverride("margin_right", 14);
-        margin.AddThemeConstantOverride("margin_top", 8);
-        margin.AddThemeConstantOverride("margin_bottom", 8);
+        margin.AddThemeConstantOverride("margin_top", 6);
+        margin.AddThemeConstantOverride("margin_bottom", 6);
         AddChild(margin);
         margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
@@ -150,7 +152,7 @@ public partial class CombatOverlay : Control
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
         };
-        root.AddThemeConstantOverride("separation", 6);
+        root.AddThemeConstantOverride("separation", 5);
         scroll.AddChild(root);
 
         root.AddChild(BuildHeaderRow());
@@ -166,7 +168,7 @@ public partial class CombatOverlay : Control
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
         };
         _actionsPanel.AddThemeConstantOverride("h_separation", 8);
-        _actionsPanel.AddThemeConstantOverride("v_separation", 5);
+        _actionsPanel.AddThemeConstantOverride("v_separation", 4);
         root.AddChild(_actionsPanel);
 
         _resultCard = new PanelContainer
@@ -347,25 +349,48 @@ public partial class CombatOverlay : Control
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0, 125),
+            CustomMinimumSize = new Vector2(0, 118),
         };
         frame.AddThemeStyleboxOverride("panel",
-            UiStyle.CreateCardStyle(UiStyle.CardBackgroundSunken, UiStyle.BorderSubtle, 10, 6));
+            UiStyle.CreateCardStyle(UiStyle.CardBackgroundSunken, UiStyle.BorderSubtle, 10, 2));
+
+        // Внутренние верхний/нижний отступы, чтобы текст не прилипал к рамке.
+        var pad = new MarginContainer();
+        pad.AddThemeConstantOverride("margin_top", 5);
+        pad.AddThemeConstantOverride("margin_bottom", 5);
+        frame.AddChild(pad);
 
         _journal = new RichTextLabel
         {
             BbcodeEnabled = true,
-            ScrollFollowing = true,
+            ScrollFollowing = false,
             SelectionEnabled = true,
             FitContent = false,
+            ScrollActive = false,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
         };
         _journal.AddThemeFontSizeOverride("normal_font_size", 14);
         _journal.AddThemeColorOverride("default_color", Color.FromHtml(ColorNeutral));
-        frame.AddChild(_journal);
+        pad.AddChild(_journal);
 
         return frame;
+    }
+
+    public override void _Process(double delta)
+    {
+        if (!_journalNeedsTrim || _journal == null) return;
+        _journalNeedsTrim = false;
+
+        // Показываем только целые строки: лишние верхние строки убираем, полустрок на границе нет.
+        int guard = 0;
+        while (_journalEntries.Count > 1 &&
+               _journal.GetLineCount() > _journal.GetVisibleLineCount() &&
+               guard++ < 16)
+        {
+            _journalEntries.RemoveAt(0);
+            _journal.Text = string.Join("\n", _journalEntries);
+        }
     }
 
     private void Refresh()
@@ -528,7 +553,7 @@ public partial class CombatOverlay : Control
                 ClipText = true,
             };
             nameLabel.AddThemeFontSizeOverride("font_size", 14);
-            nameLabel.AddThemeColorOverride("font_color", UiStyle.TextColor);
+            nameLabel.AddThemeColorOverride("font_color", usable ? UiStyle.TextColor : UiStyle.MutedText);
             topLine.AddChild(nameLabel);
 
             var costLabel = new Label
@@ -551,7 +576,8 @@ public partial class CombatOverlay : Control
             summaryLabel.AddThemeColorOverride("font_color", UiStyle.MutedText);
             lines.AddChild(summaryLabel);
 
-            if (!usable) content.Modulate = new Color(1f, 1f, 1f, 0.5f);
+            // Явно неактивный вид: приглушаем содержимое кнопки (ход противника или нехватка стамины).
+            if (!usable) content.Modulate = new Color(0.38f, 0.38f, 0.38f, 1f);
 
             ActionData captured = action;
             button.Pressed += () => OnActionPressed(captured);
@@ -631,7 +657,10 @@ public partial class CombatOverlay : Control
     private void OnJournalAppended(string line)
     {
         if (_journal == null || !IsInsideTree()) return;
-        _journal.AppendText(FormatJournalLine(line) + "\n");
+        _journalEntries.Add(FormatJournalLine(line));
+        if (_journalEntries.Count > 14) _journalEntries.RemoveAt(0);
+        _journal.Text = string.Join("\n", _journalEntries);
+        _journalNeedsTrim = true;
     }
 
     /// <summary>BBCode-подсветка строк журнала: раунды, урон, эффекты, восстановление, исход.</summary>

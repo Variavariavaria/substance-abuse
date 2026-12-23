@@ -230,7 +230,8 @@ public class CombatSession
             int finalDamage = Math.Max(0, rawDamage - target.ArmorDefence);
 
             target.TakePhysicalDamage(finalDamage, ignoreArmor: true);
-            AppendLog($"{actor.Name} наносит {finalDamage} физ. урона {TargetLabel(target)} " +
+            string absorbed = finalDamage == 0 && rawDamage > 0 ? " (поглощено бронёй)" : "";
+            AppendLog($"{actor.Name} наносит {finalDamage} физ. урона{absorbed} {TargetLabel(target)} " +
                       $"({target.HealthCurrent}/{target.HealthMax}).");
         }
 

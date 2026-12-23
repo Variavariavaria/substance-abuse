@@ -92,8 +92,13 @@ public partial class StartGame : Control
 
         column.AddChild(new Control { CustomMinimumSize = new Vector2(0, 6) });
 
-        // Строка сида.
-        var seedRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        // Строка сида ровно по ширине блока из двух карточек: 2 × 260 + 24 = 544 px.
+        var seedRow = new HBoxContainer
+        {
+            Alignment = BoxContainer.AlignmentMode.Center,
+            CustomMinimumSize = new Vector2(544, 36),
+            SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
+        };
         seedRow.AddThemeConstantOverride("separation", 10);
         column.AddChild(seedRow);
 
@@ -106,7 +111,7 @@ public partial class StartGame : Control
         {
             PlaceholderText = SeedPlaceholder,
             MaxLength = 32,
-            CustomMinimumSize = new Vector2(404, 36),
+            CustomMinimumSize = new Vector2(0, 36),
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
         };
         StyleLineEdit(_seedInput);
