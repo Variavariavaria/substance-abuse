@@ -8,6 +8,7 @@ using SubstanceAbuse.Characters;
 using SubstanceAbuse.Combat.Data;
 using SubstanceAbuse.Combat.Logic;
 using SubstanceAbuse.Common;
+using SubstanceAbuse.GameCore;
 using SubstanceAbuse.Items;
 using SubstanceAbuse.UI;
 using SubstanceAbuse.WorldGen;
@@ -19,7 +20,11 @@ public partial class CombatOverlay : Control
 {
     public event Action? ContinueRequested;
     public event Action? ReturnToBaseRequested;
+    public event Action? RetreatRequested;
     public event Action? MainMenuRequested;
+
+    /// <summary>На Щадящей сложности при поражении доступно отступление на базу с 50% HP.</summary>
+    public bool IsLenientRetreatAvailable { get; set; }
 
     /// <summary>Этаж боя — нужен для определения редкости добычи с врага.</summary>
     public int FloorNumber { get; set; } = 100;
@@ -44,6 +49,10 @@ public partial class CombatOverlay : Control
     private bool _journalNeedsTrim;
     private readonly List<ItemData> _victoryDrops = new();
     private bool _victoryLootRolled;
+    private int _victoryTokens;
+
+    private SilhouetteIcon _enemyPortrait = null!;
+    private Button _retreatButton = null!;
 
     private Label _header = null!;
     private Label _initiativeLabel = null!;
@@ -235,10 +244,15 @@ public partial class CombatOverlay : Control
         _continueButton.Pressed += () => ContinueRequested?.Invoke();
         resultButtons.AddChild(_continueButton);
 
-        _baseButton = new Button { Text = "Вернуться на базу", CustomMinimumSize = new Vector2(180, 30) };
+        _baseButton = new Button { Text = "Завершить забег", CustomMinimumSize = new Vector2(160, 30) };
         UiStyle.ApplyButtonTheme(_baseButton, UiStyle.BorderAccent);
         _baseButton.Pressed += () => ReturnToBaseRequested?.Invoke();
         resultButtons.AddChild(_baseButton);
+
+        _retreatButton = new Button { Text = "Отступить на базу (50% HP)", CustomMinimumSize = new Vector2(200, 30) };
+        UiStyle.ApplyButtonTheme(_retreatButton, UiStyle.BorderAccent);
+        _retreatButton.Pressed += () => RetreatRequested?.Invoke();
+        resultButtons.AddChild(_retreatButton);
 
         _menuButton = new Button { Text = "В главное меню", CustomMinimumSize = new Vector2(160, 30) };
         UiStyle.ApplyButtonTheme(_menuButton);
@@ -317,7 +331,8 @@ public partial class CombatOverlay : Control
         portraitFrame.AddThemeStyleboxOverride("panel",
             UiStyle.CreateCardStyle(UiStyle.CardBackgroundSunken, UiStyle.BorderSubtle, 2, 2));
         top.AddChild(portraitFrame);
-        portraitFrame.AddChild(SilhouetteIcon.Create(SilhouetteKind.EnemyPortrait, null, 64, 74));
+        _enemyPortrait = SilhouetteIcon.Create(SilhouetteKind.EnemyPortrait, null, 64, 74);
+        portraitFrame.AddChild(_enemyPortrait);
 
         var info = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         info.AddThemeConstantOverride("separation", 2);
@@ -445,6 +460,8 @@ public partial class CombatOverlay : Control
         _enemyDescription.Text = enemy.Description;
         _enemyReward.Text = UiStyle.Text.RewardValue(
             _session.Enemy is EnemyCombatant ec ? ec.Data.XpReward : 0);
+        if (_session.Enemy is EnemyCombatant portraitEnemy && _enemyPortrait != null)
+            _enemyPortrait.Kind = PortraitFromKey(portraitEnemy.Data.PortraitKind);
 
         UpdateBar(_hpBar, _hpValue, enemy.HealthCurrent, enemy.HealthMax);
         UpdateBar(_staminaBar, _staminaValue, enemy.StaminaCurrent, enemy.StaminaMax);
@@ -653,6 +670,8 @@ public partial class CombatOverlay : Control
         _continueButton.Text = victory && RoomHasLoot ? UiStyle.Text.SearchRoom : "Продолжить";
         bool defeated = _session.Outcome == CombatOutcome.PlayerDefeated;
         _baseButton.Visible = defeated;
+        _baseButton.Text = "Завершить забег";
+        _retreatButton.Visible = defeated && IsLenientRetreatAvailable;
         _menuButton.Visible = defeated;
 
         _resultLabel.Text = _session.Outcome switch
@@ -663,6 +682,8 @@ public partial class CombatOverlay : Control
             CombatOutcome.EnemyFled => "Противник сбежал",
             _ => "",
         };
+        if (_session.Enemy is EnemyCombatant ec && _enemyPortrait != null)
+            _enemyPortrait.Kind = PortraitFromKey(ec.Data.PortraitKind);
         _resultLabel.AddThemeColorOverride("font_color",
             _session.Outcome == CombatOutcome.PlayerDefeated ? UiStyle.DangerText : UiStyle.Accent);
     }
@@ -673,12 +694,38 @@ public partial class CombatOverlay : Control
         return xp > 0 ? $"ПОБЕДА · +{xp} XP" : "ПОБЕДА";
     }
 
+    private static SilhouetteKind PortraitFromKey(string? key) => key switch
+    {
+        "heavy" => SilhouetteKind.EnemyHeavy,
+        "cultist" => SilhouetteKind.EnemyCultist,
+        "hound" => SilhouetteKind.EnemyHound,
+        "miniboss" => SilhouetteKind.EnemyMiniBoss,
+        "finalboss" => SilhouetteKind.EnemyFinalBoss,
+        _ => SilhouetteKind.EnemyPortrait,
+    };
+
     private void RollVictoryLoot()
     {
         _victoryDrops.Clear();
+        _victoryTokens = 0;
         if (_playerData == null) return;
 
+        bool isBoss = _session?.Enemy is EnemyCombatant bossData && bossData.Data.IsBoss;
+        string enemyId = _session?.Enemy is EnemyCombatant ec ? ec.Data.EnemyId : "";
+        bool finalBoss = enemyId == "boss_substance";
+
         List<ItemData> drops = LootCatalog.RollEnemyDrop(FloorNumber);
+        if (isBoss)
+        {
+            ItemData? bossDrop = RollBossDrop(finalBoss);
+            if (bossDrop != null) drops.Add(bossDrop);
+            if (finalBoss)
+            {
+                ItemData? extra = ItemCatalog.ById("jewel_gold_ring");
+                if (extra != null) drops.Add(extra);
+            }
+        }
+
         foreach (ItemData item in drops)
         {
             _victoryDrops.Add(item);
@@ -686,7 +733,30 @@ public partial class CombatOverlay : Control
             GameLog.Info($"Добыча с врага: {item.ItemName} [{item.ItemID}]");
         }
 
+        int tokens = isBoss
+            ? (finalBoss ? 25 : 12)
+            : 2 + Math.Max(0, (100 - FloorNumber) / 25);
+        if (_playerData.AddTokens(tokens))
+        {
+            _victoryTokens = tokens;
+            GameCore.RunSession.Stats.TokensEarned += tokens;
+        }
+
         if (drops.Count == 0) GameLog.Info("Добыча с врага: ничего ценного");
+    }
+
+    private static ItemData? RollBossDrop(bool finalBoss)
+    {
+        var pool = ItemCatalog.All
+            .Where(i => i.Rarity >= 2 && i.Rarity <= (finalBoss ? 4 : 3))
+            .Where(i => i is ArmorData or WeaponData || i.Category == ItemCategory.Valuable || i is ConsumableData)
+            .Select(i => i.ItemID)
+            .Distinct()
+            .ToList();
+        if (pool.Count == 0) return null;
+
+        int index = Core.Instance?.Random?.Range(0, pool.Count - 1) ?? 0;
+        return ItemCatalog.ById(pool[Math.Clamp(index, 0, pool.Count - 1)]);
     }
 
     private void UpdateVictoryLootSection(bool victory)
@@ -707,7 +777,6 @@ public partial class CombatOverlay : Control
             var none = UiStyle.Small(UiStyle.Text.NothingValuable, UiStyle.MutedText);
             none.AddThemeFontSizeOverride("font_size", 13);
             _lootFlow.AddChild(none);
-            return;
         }
 
         foreach (ItemData item in _victoryDrops)
@@ -726,6 +795,13 @@ public partial class CombatOverlay : Control
             row.AddChild(name);
 
             _lootFlow.AddChild(chip);
+        }
+
+        if (_victoryTokens > 0)
+        {
+            var tokenChip = UiStyle.CreateBadge($"+{_victoryTokens} жетонов", UiStyle.BuffBackground, UiStyle.BuffText, UiStyle.BorderAccent);
+            tokenChip.TooltipText = "Жетоны торговца";
+            _lootFlow.AddChild(tokenChip);
         }
     }
 

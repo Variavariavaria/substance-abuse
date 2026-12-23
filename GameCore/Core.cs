@@ -49,6 +49,11 @@ public partial class Core : Node
 			BaseAndSaveSelfTest.Run();
 			GetTree().Quit();
 		}
+		else if (Array.IndexOf(args, "--endgame-selftest") >= 0)
+		{
+			EndgameSelfTest.Run();
+			GetTree().Quit();
+		}
 #endif
 	}
 }

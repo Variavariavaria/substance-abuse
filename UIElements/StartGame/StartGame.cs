@@ -33,9 +33,12 @@ public partial class StartGame : Control
     private Button _newGameButton = null!;
     private string _seedDraft = "";
     private bool _deleteArmed;
+    private Difficulty _difficulty = Difficulty.Normal;
+    private readonly Button[] _difficultyButtons = new Button[3];
 
     public override void _Ready()
     {
+        _difficulty = RunSession.Difficulty;
         BuildUi();
         GameLog.Info("StartGame: экран выбора забега открыт");
     }
@@ -145,6 +148,54 @@ public partial class StartGame : Control
         }
 
         column.AddChild(new Control { CustomMinimumSize = new Vector2(0, 6) });
+
+        // Переключатель сложности в стиле вкладок Settings.
+        var diffRow = new HBoxContainer
+        {
+            Alignment = BoxContainer.AlignmentMode.Center,
+            CustomMinimumSize = new Vector2(544, 28),
+            SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
+        };
+        diffRow.AddThemeConstantOverride("separation", 6);
+        column.AddChild(diffRow);
+
+        var diffLabel = new Label { Text = "Сложность:", VerticalAlignment = VerticalAlignment.Center };
+        diffLabel.AddThemeFontSizeOverride("font_size", 13);
+        diffLabel.AddThemeColorOverride("font_color", UiStyle.MutedText);
+        diffRow.AddChild(diffLabel);
+
+        var diffGroup = new ButtonGroup();
+        (Difficulty kind, string label, string tooltip)[] diffs =
+        {
+            (Difficulty.Lenient, "Щадящая", "Враги: 0.75× HP и урон · при поражении можно отступить на базу"),
+            (Difficulty.Normal, "Обычная", "Стандартный баланс: 1.0× HP и урон"),
+            (Difficulty.Nightmare, "Кошмар", "Враги: 1.35× HP, 1.25× урон · опыт 1.25×"),
+        };
+        for (int i = 0; i < diffs.Length; i++)
+        {
+            (Difficulty kind, string label, string tooltip) = diffs[i];
+            var button = new Button
+            {
+                Text = label,
+                ToggleMode = true,
+                ButtonGroup = diffGroup,
+                ButtonPressed = kind == _difficulty,
+                CustomMinimumSize = new Vector2(132, 26),
+                TooltipText = tooltip,
+            };
+            button.AddThemeFontSizeOverride("font_size", 12);
+            ApplyDifficultyStyle(button);
+            Difficulty captured = kind;
+            button.Pressed += () =>
+            {
+                _difficulty = captured;
+                GameLog.Info($"StartGame: сложность «{RunSession.DifficultyName(captured)}»");
+            };
+            diffRow.AddChild(button);
+            _difficultyButtons[i] = button;
+        }
+
+        column.AddChild(new Control { CustomMinimumSize = new Vector2(0, 4) });
 
         // Строка сида ровно по ширине блока из двух карточек: 2 × 260 + 24 = 544 px.
         var seedRow = new HBoxContainer
@@ -334,8 +385,10 @@ public partial class StartGame : Control
         if (seed.Length == 0) seed = GenerateSeed();
 
         SaveSystem.PendingLoadSave = null;
+        RunSession.Difficulty = _difficulty;
+        RunSession.Stats = new RunStats();
         Core.Instance.Random.SetSeed(seed);
-        GameLog.Info($"StartGame: выбран сид «{seed}», переход к спуску");
+        GameLog.Info($"StartGame: выбран сид «{seed}», сложность «{RunSession.DifficultyName(_difficulty)}», переход к спуску");
         Core.Instance.Scenes.LoadGameScreen();
     }
 
@@ -349,6 +402,7 @@ public partial class StartGame : Control
             return;
         }
 
+        SaveSystem.ApplyRunMeta(data);
         Core.Instance.Random.SetSeed(data.WorldSeed);
         SaveSystem.PendingLoadSave = data;
         GameLog.Info($"StartGame: загрузка сохранения (этаж {data.Position.FloorNumber}, сид «{data.WorldSeed}»)");
@@ -367,6 +421,25 @@ public partial class StartGame : Control
         SaveSystem.DeleteSave();
         _deleteArmed = false;
         RebuildUi();
+    }
+
+    private static void ApplyDifficultyStyle(Button button)
+    {
+        StyleBoxFlat normal = UiStyle.CreateCardStyle(UiStyle.InactiveTabBackground, UiStyle.BorderSubtle, 8, 2, 3);
+        StyleBoxFlat hover = UiStyle.CreateCardStyle(UiStyle.CardBackgroundHover, UiStyle.BorderStrong, 8, 2, 3);
+        StyleBoxFlat pressed = UiStyle.CreateCardStyle(UiStyle.ActiveTabBackground, UiStyle.BorderAccent, 8, 2, 3);
+        StyleBoxFlat focus = UiStyle.CreateCardStyle(new Color(0, 0, 0, 0), UiStyle.BorderAccent, 8, 2, 3);
+
+        button.AddThemeStyleboxOverride("normal", normal);
+        button.AddThemeStyleboxOverride("hover", hover);
+        button.AddThemeStyleboxOverride("pressed", pressed);
+        button.AddThemeStyleboxOverride("hover_pressed", pressed);
+        button.AddThemeStyleboxOverride("focus", focus);
+        button.AddThemeColorOverride("font_color", UiStyle.InactiveTabText);
+        button.AddThemeColorOverride("font_hover_color", UiStyle.TextColor);
+        button.AddThemeColorOverride("font_pressed_color", UiStyle.ActiveTabText);
+        button.AddThemeColorOverride("font_hover_pressed_color", UiStyle.ActiveTabText);
+        button.AddThemeColorOverride("font_focus_color", UiStyle.TextColor);
     }
 
     private static string GenerateSeed() =>

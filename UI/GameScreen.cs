@@ -51,13 +51,17 @@ public partial class GameScreen : Control
 	private Button _zoomOutButton = null!;
 	private Button _zoomInButton = null!;
 	private Button _lootButton = null!;
+	private Button _traderButton = null!;
 	private Button _baseButton = null!;
 	private Button _elevatorButton = null!;
 
 	private CombatSession? _combatSession;
 	private CombatOverlay? _combatOverlay;
 	private (int floor, int index) _combatPos;
+	private string _combatEnemyId = "";
 	private RoomLootPanel? _lootPanel;
+	private TraderPanel? _traderPanel;
+	private EndingPanel? _endingPanel;
 	private ToastBanner _toast = null!;
 
 	// --- База, пауза и сохранения ---
@@ -75,6 +79,7 @@ public partial class GameScreen : Control
 	{
 		SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 		BuildLayout();
+		Core.Instance.Bus.OnTraderOpened += OnTraderOpenedEvent;
 
 		GameLog.Info($"GameScreen: старт мира с сидом «{Core.Instance.Random.CurrentSeed}»");
 
@@ -90,6 +95,9 @@ public partial class GameScreen : Control
 			BindPlayer(new PlayerData());
 #endif
 		}
+
+		if (pending == null && _player != null && _player.Tokens == 0)
+			_player.AddTokens(10);
 
 		GenerateAndShowWorld();
 
@@ -108,6 +116,7 @@ public partial class GameScreen : Control
 	private void PrepareLoadedRun(SaveData save)
 	{
 		Core.Instance.Random.SetSeed(save.WorldSeed ?? "");
+		SaveSystem.ApplyRunMeta(save);
 		_baseState = SaveSystem.BuildBaseState(save.Base);
 		_currentPlayerPos = (Mathf.Clamp(save.Position.FloorNumber, 0, 100), Mathf.Max(0, save.Position.RoomIndex));
 		_defeatedRooms.Clear();
@@ -135,6 +144,8 @@ public partial class GameScreen : Control
 				if (!floorData.RoomEnemies.ContainsKey(i)) roomView.SetEnemy(null);
 				floorData.RoomContainers.TryGetValue(i, out List<ContainerData>? containers);
 				roomView.SetContainers(containers);
+				floorData.RoomTraders.TryGetValue(i, out TraderData? trader);
+				roomView.SetTrader(trader);
 			}
 		}
 
@@ -297,6 +308,7 @@ public partial class GameScreen : Control
 	public override void _ExitTree()
 	{
 		UnbindPlayerEvents();
+		Core.Instance.Bus.OnTraderOpened -= OnTraderOpenedEvent;
 
 		if (_lootPanel != null)
 		{
@@ -324,9 +336,28 @@ public partial class GameScreen : Control
 			_pausePanel.ExitWithoutSaveRequested -= OnPauseExitWithoutSave;
 			_pausePanel = null;
 		}
+
+		if (_traderPanel != null)
+		{
+			_traderPanel.Closed -= OnTraderPanelClosed;
+			_traderPanel.ToastRequested -= OnToastRequested;
+			_traderPanel.Changed -= OnTraderPanelChanged;
+			_traderPanel = null;
+		}
+
+		if (_endingPanel != null)
+		{
+			_endingPanel.NewRunRequested -= OnEndingNewRun;
+			_endingPanel.MainMenuRequested -= OnEndingMainMenu;
+			_endingPanel.LoadSaveRequested -= OnEndingLoadSave;
+			_endingPanel = null;
+		}
 	}
 
-	private bool IsModalOpen => _lootPanel != null || _baseHub != null || _pausePanel != null;
+	private bool IsModalOpen => _lootPanel != null || _baseHub != null || _pausePanel != null ||
+								_traderPanel != null || _endingPanel != null;
+
+	private void OnTraderOpenedEvent() => GameLog.Info("EventBus: открыта торговля (OnTraderOpened)");
 
 	private void OnOverlayStateChanged() => UpdateHeaderButtons();
 
@@ -370,6 +401,10 @@ public partial class GameScreen : Control
 		_lootButton = HeaderButton(UiStyle.Text.Loot, "Обыскать комнату с контейнерами", OnLootButtonPressed);
 		_lootButton.Visible = false;
 		row.AddChild(_lootButton);
+
+		_traderButton = HeaderButton("Торговать", "Открыть торговца в этой комнате", OnTraderButtonPressed);
+		_traderButton.Visible = false;
+		row.AddChild(_traderButton);
 
 		_baseButton = HeaderButton(UiStyle.Text.Base, "Станции базы игрока (этаж 100)", OnBaseButtonPressed);
 		_baseButton.Visible = false;
@@ -618,6 +653,7 @@ public partial class GameScreen : Control
 		{
 			_worldFloors = WorldGenerator.GenerateWorld();
 			LootWorldPopulator.Populate(_worldFloors);
+			TraderCatalog.PlaceTraders(_worldFloors);
 			var floorScene = GD.Load<PackedScene>("res://WorldGen/FloorView.tscn");
 
 			if (floorScene == null)
@@ -696,7 +732,8 @@ public partial class GameScreen : Control
 
 		if (targetPos == _currentPlayerPos)
 		{
-			OpenLootPanelForCurrentRoom();
+			if (CurrentRoomHasUnsearchedContainers()) OpenLootPanelForCurrentRoom();
+			else OpenTraderForCurrentRoom();
 			return;
 		}
 
@@ -716,7 +753,7 @@ public partial class GameScreen : Control
 			for (int i = 1; i < path.Count; i++)
 			{
 				_currentPlayerPos = path[i];
-				_baseState.NotifyRoomEntered(_currentPlayerPos.floor);
+				RegisterRoomVisit(_currentPlayerPos.floor);
 				UpdatePlayerVisualPosition(_currentPlayerPos);
 				UpdateLocationLabel();
 
@@ -742,7 +779,8 @@ public partial class GameScreen : Control
 			if (_currentPlayerPos.floor == 100) SaveRun("возвращение на базу");
 
 			// В мирной комнате с необследованными контейнерами окно обыска открывается само.
-			OpenLootPanelForCurrentRoom();
+			if (CurrentRoomHasUnsearchedContainers()) OpenLootPanelForCurrentRoom();
+			else if (IsTraderHere()) OpenTraderForCurrentRoom();
 		}
 		catch (Exception ex)
 		{
@@ -862,6 +900,11 @@ public partial class GameScreen : Control
 		bool onBase = _currentPlayerPos.floor == 100;
 
 		_lootButton.Visible = _player != null && !busy && CurrentRoomHasUnsearchedContainers();
+		if (_traderButton != null)
+		{
+			_traderButton.Visible = _player != null && !inCombat && IsTraderHere();
+			_traderButton.Disabled = IsModalOpen;
+		}
 
 		_baseButton.Visible = _player != null && !busy && onBase;
 		if (_player != null)
@@ -894,6 +937,67 @@ public partial class GameScreen : Control
 		OpenLootPanelForCurrentRoom();
 	}
 
+	private void RegisterRoomVisit(int floor)
+	{
+		_baseState.NotifyRoomEntered(floor);
+		RunSession.Stats.RoomsVisited++;
+		if (floor < RunSession.Stats.FloorsReached) RunSession.Stats.FloorsReached = floor;
+	}
+
+	private bool IsTraderHere()
+	{
+		FloorData? floor = _worldFloors.FirstOrDefault(f => f.FloorNumber == _currentPlayerPos.floor);
+		return floor != null && floor.RoomTraders.ContainsKey(_currentPlayerPos.index);
+	}
+
+	private void OnTraderButtonPressed()
+	{
+		OpenTraderForCurrentRoom();
+	}
+
+	private void OpenTraderForCurrentRoom()
+	{
+		if (_player == null || _traderPanel != null || _combatSession != null || IsModalOpen) return;
+		FloorData? floor = _worldFloors.FirstOrDefault(f => f.FloorNumber == _currentPlayerPos.floor);
+		if (floor == null || !floor.RoomTraders.TryGetValue(_currentPlayerPos.index, out TraderData? trader)) return;
+
+		Core.Instance.Bus.EmitTraderOpened();
+		Core.Instance.Bus.EmitTraderPopupChanged(true);
+
+		_traderPanel = new TraderPanel { Name = "TraderPanel" };
+		_scrollWrapper.AddChild(_traderPanel);
+		_traderPanel.Setup(_player, trader);
+		_traderPanel.Closed += OnTraderPanelClosed;
+		_traderPanel.ToastRequested += OnToastRequested;
+		_traderPanel.Changed += OnTraderPanelChanged;
+
+		UpdateHeaderButtons();
+		UpdatePlayerVisualPosition(_currentPlayerPos);
+		GameLog.Info($"Открыт торговец: {trader.TraderName} (этаж {trader.FloorNumber})");
+	}
+
+	private void OnTraderPanelChanged()
+	{
+		UpdateHeaderButtons();
+	}
+
+	private void OnTraderPanelClosed()
+	{
+		if (_traderPanel != null)
+		{
+			_traderPanel.Closed -= OnTraderPanelClosed;
+			_traderPanel.ToastRequested -= OnToastRequested;
+			_traderPanel.Changed -= OnTraderPanelChanged;
+			_scrollWrapper.RemoveChild(_traderPanel);
+			_traderPanel.QueueFree();
+			_traderPanel = null;
+		}
+
+		Core.Instance.Bus.EmitTraderPopupChanged(false);
+		UpdateHeaderButtons();
+		UpdatePlayerVisualPosition(_currentPlayerPos);
+	}
+
 	private void OpenLootPanelForCurrentRoom()
 	{
 		if (_player == null || _lootPanel != null || _combatSession != null) return;
@@ -924,6 +1028,8 @@ public partial class GameScreen : Control
 
 	private void OnLootNoteRead(NoteData note)
 	{
+		if (_player != null)
+			RunSession.Stats.NotesFound = Math.Max(RunSession.Stats.NotesFound, _player.Notebook.FoundNotes.Count);
 		_sidebar.ShowNote(note);
 		UpdateHeaderButtons();
 	}
@@ -933,6 +1039,8 @@ public partial class GameScreen : Control
 		FloorData? floor = _worldFloors.FirstOrDefault(f => f.FloorNumber == _currentPlayerPos.floor);
 		if (floor != null && floor.RoomContainers.TryGetValue(_currentPlayerPos.index, out List<ContainerData>? containers))
 			FindRoomView(_currentPlayerPos)?.SetContainers(containers);
+		if (_player != null)
+			RunSession.Stats.NotesFound = Math.Max(RunSession.Stats.NotesFound, _player.Notebook.FoundNotes.Count);
 		UpdateHeaderButtons();
 	}
 
@@ -976,34 +1084,41 @@ public partial class GameScreen : Control
 		if (_combatSession != null) return;
 
 		_combatPos = pos;
+		_combatEnemyId = enemyData.EnemyId;
 
 		// Маркер TopLevel иначе торчит поверх окна боя.
 		if (_playerView != null) _playerView.Visible = false;
 
-		var session = new CombatSession(_player, enemyData);
+		EnemyData scaled = CombatCatalog.CloneForDifficulty(enemyData, RunSession.Difficulty);
+
+		var session = new CombatSession(_player, scaled);
 		_combatSession = session;
 
 		_combatOverlay = new CombatOverlay
 		{
 			FloorNumber = pos.floor,
 			RoomHasLoot = HasUnsearchedContainersAt(pos),
+			IsLenientRetreatAvailable = RunSession.Difficulty == Difficulty.Lenient,
 		};
 		_scrollWrapper.AddChild(_combatOverlay);
 		_combatOverlay.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 		_combatOverlay.Bind(session);
 		_combatOverlay.ContinueRequested += OnCombatContinue;
-		_combatOverlay.ReturnToBaseRequested += OnCombatReturnToBase;
+		_combatOverlay.ReturnToBaseRequested += OnCombatDefeatEnd;
+		_combatOverlay.RetreatRequested += OnCombatRetreat;
 		_combatOverlay.MainMenuRequested += OnCombatMainMenu;
 
 		Core.Instance.State.StateCurrent = GameState.Combat;
 		UpdateHeaderCombatState();
-		GameLog.Info($"Начался бой с {enemyData.EnemyName} (этаж {pos.floor}, комната {pos.index})");
+		GameLog.Info($"Начался бой с {enemyData.EnemyName} (этаж {pos.floor}, комната {pos.index}, " +
+					 $"сложность {RunSession.DifficultyName(RunSession.Difficulty)})");
 		session.Start();
 	}
 
 	private void OnCombatContinue()
 	{
 		CombatOutcome outcome = _combatSession?.Outcome ?? CombatOutcome.EnemyFled;
+		string enemyId = _combatEnemyId;
 
 		if (outcome is CombatOutcome.PlayerVictory or CombatOutcome.EnemyFled)
 			RemoveEnemyFromRoom(_combatPos);
@@ -1011,27 +1126,49 @@ public partial class GameScreen : Control
 		if (outcome == CombatOutcome.PlayerFled)
 			FleePlayerToNeighbor();
 
+		bool victory = outcome == CombatOutcome.PlayerVictory;
+		bool finalVictory = victory && enemyId == "boss_substance";
+		bool miniVictory = victory && enemyId == "boss_warden";
+
 		CloseCombat();
 
-		// После победы тихо сохраняем забег и сразу открываем обыск, если остались контейнеры.
-		if (outcome == CombatOutcome.PlayerVictory)
+		if (!victory) return;
+
+		RunSession.Stats.EnemiesDefeated++;
+		if (miniVictory) RunSession.Stats.MiniBossDefeated = true;
+		if (finalVictory) RunSession.Stats.BossDefeated = true;
+
+		SaveRun("победа в бою");
+
+		if (finalVictory)
 		{
-			SaveRun("победа в бою");
-			OpenLootPanelForCurrentRoom();
+			OpenEndingChoice();
+			return;
 		}
+
+		OpenLootPanelForCurrentRoom();
 	}
 
-	private void OnCombatReturnToBase()
+	private void OnCombatDefeatEnd()
 	{
-		if (_player != null)
-		{
-			if (_player.HealthPointsCurrent <= 0) _player.ModifyHealth(1);
-			if (_player.SanityPointsCurrent <= 0) _player.ModifySanity(1);
-		}
+		CloseCombat();
+		OpenEndingDefeat();
+	}
+
+	private void OnCombatRetreat()
+	{
+		if (_player == null) return;
+
+		int targetHp = Math.Max(1, _player.EffectiveHealthMax / 2);
+		_player.ModifyHealth(targetHp - _player.HealthPointsCurrent);
+		int targetSanity = Math.Max(1, _player.SanityPointsMax / 2);
+		_player.ModifySanity(targetSanity - _player.SanityPointsCurrent);
 
 		MovePlayerTo((100, 0));
 		CloseCombat();
-		SaveRun("возвращение на базу");
+		SaveRun("отступление на базу");
+		_toast?.ShowMessage("Отступление на базу · 50% HP");
+		GameLog.Info("Игрок отступил на базу на Щадящей сложности");
 	}
 
 	private void OnCombatMainMenu()
@@ -1044,7 +1181,8 @@ public partial class GameScreen : Control
 		if (_combatOverlay != null)
 		{
 			_combatOverlay.ContinueRequested -= OnCombatContinue;
-			_combatOverlay.ReturnToBaseRequested -= OnCombatReturnToBase;
+			_combatOverlay.ReturnToBaseRequested -= OnCombatDefeatEnd;
+			_combatOverlay.RetreatRequested -= OnCombatRetreat;
 			_combatOverlay.MainMenuRequested -= OnCombatMainMenu;
 			_scrollWrapper.RemoveChild(_combatOverlay);
 			_combatOverlay.QueueFree();
@@ -1052,12 +1190,68 @@ public partial class GameScreen : Control
 		}
 
 		_combatSession = null;
+		_combatEnemyId = "";
 		Core.Instance.State.StateCurrent = GameState.GameRunning;
 		UpdateHeaderCombatState();
 
 		// Возвращаем маркер и пересчитываем его позицию после боя.
 		if (_playerView != null) _playerView.Visible = true;
 		SnapPlayerToCurrentRoom();
+	}
+
+	// ---- Концовки ----
+
+	private void OpenEndingChoice()
+	{
+		if (_player == null || _endingPanel != null) return;
+
+		_endingPanel = CreateEndingPanel();
+		_endingPanel.ShowChoice(_player);
+		GameLog.Info("Открыт выбор концовки после победы над Субстанцией");
+	}
+
+	private void OpenEndingDefeat()
+	{
+		if (_endingPanel != null) return;
+
+		_endingPanel = CreateEndingPanel();
+		_endingPanel.ShowDefeat(_currentPlayerPos.floor);
+		GameLog.Info($"Открыт экран поражения (этаж {_currentPlayerPos.floor})");
+	}
+
+	private EndingPanel CreateEndingPanel()
+	{
+		var panel = new EndingPanel { Name = "EndingPanel" };
+		AddChild(panel);
+		panel.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+		panel.NewRunRequested += OnEndingNewRun;
+		panel.MainMenuRequested += OnEndingMainMenu;
+		panel.LoadSaveRequested += OnEndingLoadSave;
+		UpdateHeaderButtons();
+		return panel;
+	}
+
+	private void OnEndingNewRun()
+	{
+		RunSession.Stats = new RunStats();
+		Core.Instance.Scenes.LoadStartGame();
+	}
+
+	private void OnEndingMainMenu()
+	{
+		GoToMainMenu();
+	}
+
+	private void OnEndingLoadSave()
+	{
+		if (!SaveSystem.TryLoad(out SaveData? data) || data == null)
+		{
+			_toast?.ShowMessage("Не удалось загрузить сохранение");
+			return;
+		}
+
+		SaveSystem.PendingLoadSave = data;
+		Core.Instance.Scenes.LoadGameScreen();
 	}
 
 	private void RemoveEnemyFromRoom((int floor, int index) pos)
@@ -1108,7 +1302,7 @@ public partial class GameScreen : Control
 	private void MovePlayerTo((int floor, int index) pos)
 	{
 		_currentPlayerPos = pos;
-		_baseState.NotifyRoomEntered(pos.floor);
+		RegisterRoomVisit(pos.floor);
 		UpdatePlayerVisualPosition(pos);
 		UpdateLocationLabel();
 	}
@@ -1119,7 +1313,11 @@ public partial class GameScreen : Control
 	{
 		if (_player == null || _baseHub != null || _combatSession != null) return;
 
-		_baseHub = new BaseHubPanel { Name = "BaseHubPanel" };
+		_baseHub = new BaseHubPanel
+		{
+			Name = "BaseHubPanel",
+			CurrentFloor = _currentPlayerPos.floor,
+		};
 		_scrollWrapper.AddChild(_baseHub);
 		_baseHub.Setup(_player, _baseState, tab);
 		_baseHub.Closed += OnBaseHubClosed;
