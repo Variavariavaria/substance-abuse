@@ -86,8 +86,9 @@ public partial class BaseHubPanel : Control
         var margin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
         margin.AddThemeConstantOverride("margin_left", 30);
         margin.AddThemeConstantOverride("margin_right", 30);
-        margin.AddThemeConstantOverride("margin_top", 16);
-        margin.AddThemeConstantOverride("margin_bottom", 16);
+        // Сверху оставляем полосу под тост-уведомление, чтобы оно не ложилось на заголовок панели.
+        margin.AddThemeConstantOverride("margin_top", 48);
+        margin.AddThemeConstantOverride("margin_bottom", 14);
         AddChild(margin);
         margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
@@ -480,8 +481,9 @@ public partial class BaseHubPanel : Control
         foreach (ResourceCost cost in recipe.ParseIngredients())
             costsFlow.AddChild(CostLabel(cost));
 
-        if (!can)
+        if (!can && !reason.StartsWith("Не хватает", StringComparison.Ordinal))
         {
+            // Отсутствующие ресурсы уже подсвечены красным в строке цен — дублирующую строку не выводим.
             var reasonLabel = UiStyle.Small(reason, MissingColor);
             reasonLabel.AddThemeFontSizeOverride("font_size", 11);
             reasonLabel.ClipText = true;

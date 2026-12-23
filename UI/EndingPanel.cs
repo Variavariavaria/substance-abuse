@@ -139,9 +139,10 @@ public partial class EndingPanel : Control
 
     private void BuildUi()
     {
+        // Непрозрачная подложка: левая панель персонажа не должна просвечивать сквозь финал/поражение.
         var backdrop = new ColorRect
         {
-            Color = new Color(0.035f, 0.04f, 0.035f, 0.97f),
+            Color = new Color(0.035f, 0.04f, 0.035f, 1f),
             MouseFilter = MouseFilterEnum.Stop,
         };
         AddChild(backdrop);

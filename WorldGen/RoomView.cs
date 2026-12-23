@@ -28,6 +28,9 @@ public partial class RoomView : PanelContainer
 	private PanelContainer? _traderBadge;
 	private Label? _traderLabel;
 
+	/// <summary>Янтарно-латунная рамка и бейдж торговца.</summary>
+	public const string TraderAmberBorder = "#d6a84a";
+
 	public bool IsBase => RoomId == "PlayerBase_Center";
 	public bool IsSystems => RoomId.StartsWith("Systems_");
 	public bool IsStairs => RoomId is "Stairwell" or "Systems_Stairs";
@@ -142,7 +145,7 @@ public partial class RoomView : PanelContainer
 
 		_traderBadge = new PanelContainer { Visible = false, MouseFilter = MouseFilterEnum.Ignore };
 		_traderBadge.AddThemeStyleboxOverride("panel",
-			UiStyle.CreateCardStyle(UiStyle.BuffBackground, UiStyle.BorderAccent, 4, 1, 2));
+			UiStyle.CreateCardStyle(Color.FromHtml("#2a2416"), Color.FromHtml(TraderAmberBorder), 6, 2, 3));
 		box.AddChild(_traderBadge);
 
 		_traderLabel = new Label
@@ -151,8 +154,8 @@ public partial class RoomView : PanelContainer
 			HorizontalAlignment = HorizontalAlignment.Center,
 			MouseFilter = MouseFilterEnum.Ignore,
 		};
-		_traderLabel.AddThemeFontSizeOverride("font_size", 10);
-		_traderLabel.AddThemeColorOverride("font_color", UiStyle.BuffText);
+		_traderLabel.AddThemeFontSizeOverride("font_size", 11);
+		_traderLabel.AddThemeColorOverride("font_color", Color.FromHtml("#ffd88a"));
 		_traderBadge.AddChild(_traderLabel);
 
 		// Слой для маркера контейнеров в правом верхнем углу комнаты.
@@ -268,6 +271,8 @@ public partial class RoomView : PanelContainer
 
 		_nameLabel.Text = UiStyle.GetRoomDisplayName(RoomId);
 		_nameLabel.AddThemeColorOverride("font_color", IsBase ? UiStyle.Accent : UiStyle.TextColor);
+		_nameLabel.AddThemeFontSizeOverride("font_size", IsBoss ? 16 : 12);
+		if (IsBoss) _nameLabel.AddThemeColorOverride("font_color", UiStyle.Accent);
 
 		if (_stairsMark != null)
 			_stairsMark.Visible = IsStairs;
@@ -276,6 +281,10 @@ public partial class RoomView : PanelContainer
 		{
 			_enemyBadge.Visible = HasEnemy;
 			_enemyLabel.Text = HasEnemy ? $"☠ {Enemy!.EnemyName}" : "";
+			_enemyLabel.AddThemeFontSizeOverride("font_size", IsBoss ? 12 : 10);
+			_enemyBadge.AddThemeStyleboxOverride("panel",
+				UiStyle.CreateCardStyle(UiStyle.RoomEnemyBadgeBackground, UiStyle.BorderDanger,
+					IsBoss ? 8 : 4, IsBoss ? 2 : 1, 2));
 		}
 
 		if (_traderBadge != null)
@@ -324,7 +333,7 @@ public partial class RoomView : PanelContainer
 			border = UiStyle.BorderDanger;
 		}
 
-		if (HasTrader && !HasEnemy) border = Color.FromHtml("#b08a3e");
+		if (HasTrader && !HasEnemy) border = Color.FromHtml(TraderAmberBorder);
 
 		int width = IsBoss && HasEnemy ? 2 : 1;
 		if (IsPlayerCurrent)

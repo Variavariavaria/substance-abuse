@@ -1233,8 +1233,13 @@ public partial class GameScreen : Control
 
 	private void OnEndingNewRun()
 	{
+		// Чистый забег: сбрасываем отложенную загрузку, статистику и берём новый сид.
+		SaveSystem.PendingLoadSave = null;
 		RunSession.Stats = new RunStats();
-		Core.Instance.Scenes.LoadStartGame();
+		string seed = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+		Core.Instance.Random.SetSeed(seed);
+		GameLog.Info($"Новый забег после финала: новый сид «{seed}», сложность «{RunSession.DifficultyName(RunSession.Difficulty)}»");
+		Core.Instance.Scenes.LoadGameScreen();
 	}
 
 	private void OnEndingMainMenu()
@@ -1312,6 +1317,12 @@ public partial class GameScreen : Control
 	private void OpenBaseHub(int tab)
 	{
 		if (_player == null || _baseHub != null || _combatSession != null) return;
+		if (_currentPlayerPos.floor != 100)
+		{
+			GameLog.Warn($"OpenBaseHub: база доступна только на 100-м этаже (сейчас этаж {_currentPlayerPos.floor})");
+			_toast?.ShowMessage("База доступна только на 100-м этаже");
+			return;
+		}
 
 		_baseHub = new BaseHubPanel
 		{
