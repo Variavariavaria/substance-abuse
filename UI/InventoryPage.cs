@@ -274,10 +274,12 @@ public partial class InventoryPage : Control
 
     private static void ApplyFilterStyle(Button button)
     {
-        StyleBoxFlat normal = UiStyle.CreateCardStyle(UiStyle.InactiveTabBackground, UiStyle.BorderSubtle, 6, 2, 3);
-        StyleBoxFlat hover = UiStyle.CreateCardStyle(UiStyle.CardBackgroundHover, UiStyle.BorderStrong, 6, 2, 3);
-        StyleBoxFlat pressed = UiStyle.CreateCardStyle(UiStyle.ActiveTabBackground, UiStyle.BorderAccent, 6, 2, 3);
-        StyleBoxFlat focus = UiStyle.CreateCardStyle(new Color(0, 0, 0, 0), UiStyle.BorderAccent, 6, 2, 3);
+        // Активный фильтр: тёмно-оливковая заливка #1e221b, латунная рамка и светлый текст — как у вкладок.
+        Color activeFill = Color.FromHtml("#1e221b");
+        StyleBoxFlat normal = UiStyle.CreateCardStyle(UiStyle.InactiveTabBackground, UiStyle.BorderSubtle, 7, 2, 3);
+        StyleBoxFlat hover = UiStyle.CreateCardStyle(UiStyle.CardBackgroundHover, UiStyle.BorderStrong, 7, 2, 3);
+        StyleBoxFlat pressed = UiStyle.CreateCardStyle(activeFill, UiStyle.BorderAccent, 7, 2, 3);
+        StyleBoxFlat focus = UiStyle.CreateCardStyle(new Color(0, 0, 0, 0), UiStyle.BorderAccent, 7, 2, 3);
 
         button.AddThemeStyleboxOverride("normal", normal);
         button.AddThemeStyleboxOverride("hover", hover);
@@ -286,8 +288,8 @@ public partial class InventoryPage : Control
         button.AddThemeStyleboxOverride("focus", focus);
         button.AddThemeColorOverride("font_color", UiStyle.InactiveTabText);
         button.AddThemeColorOverride("font_hover_color", UiStyle.TextColor);
-        button.AddThemeColorOverride("font_pressed_color", UiStyle.ActiveTabText);
-        button.AddThemeColorOverride("font_hover_pressed_color", UiStyle.ActiveTabText);
+        button.AddThemeColorOverride("font_pressed_color", UiStyle.TextColor);
+        button.AddThemeColorOverride("font_hover_pressed_color", UiStyle.TextColor);
         button.AddThemeColorOverride("font_focus_color", UiStyle.TextColor);
     }
 }

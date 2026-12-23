@@ -144,8 +144,8 @@ public partial class CombatOverlay : Control
         var margin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
         margin.AddThemeConstantOverride("margin_left", 14);
         margin.AddThemeConstantOverride("margin_right", 14);
-        margin.AddThemeConstantOverride("margin_top", 6);
-        margin.AddThemeConstantOverride("margin_bottom", 6);
+        margin.AddThemeConstantOverride("margin_top", 8);
+        margin.AddThemeConstantOverride("margin_bottom", 10);
         AddChild(margin);
         margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
@@ -190,11 +190,11 @@ public partial class CombatOverlay : Control
             Visible = false,
         };
         _resultCard.AddThemeStyleboxOverride("panel",
-            UiStyle.CreateCardStyle(UiStyle.CardBackground, UiStyle.BorderAccent, 12, 10));
+            UiStyle.CreateCardStyle(UiStyle.CardBackground, UiStyle.BorderAccent, 10, 6));
         root.AddChild(_resultCard);
 
         var resultBox = new VBoxContainer();
-        resultBox.AddThemeConstantOverride("separation", 8);
+        resultBox.AddThemeConstantOverride("separation", 4);
         _resultCard.AddChild(resultBox);
 
         _resultLabel = UiStyle.Header("");
@@ -230,17 +230,17 @@ public partial class CombatOverlay : Control
         resultButtons.AddThemeConstantOverride("separation", 8);
         resultBox.AddChild(resultButtons);
 
-        _continueButton = new Button { Text = "Продолжить", CustomMinimumSize = new Vector2(150, 34) };
+        _continueButton = new Button { Text = "Продолжить", CustomMinimumSize = new Vector2(150, 30) };
         UiStyle.ApplyButtonTheme(_continueButton, UiStyle.BorderAccent);
         _continueButton.Pressed += () => ContinueRequested?.Invoke();
         resultButtons.AddChild(_continueButton);
 
-        _baseButton = new Button { Text = "Вернуться на базу", CustomMinimumSize = new Vector2(180, 34) };
+        _baseButton = new Button { Text = "Вернуться на базу", CustomMinimumSize = new Vector2(180, 30) };
         UiStyle.ApplyButtonTheme(_baseButton, UiStyle.BorderAccent);
         _baseButton.Pressed += () => ReturnToBaseRequested?.Invoke();
         resultButtons.AddChild(_baseButton);
 
-        _menuButton = new Button { Text = "В главное меню", CustomMinimumSize = new Vector2(160, 34) };
+        _menuButton = new Button { Text = "В главное меню", CustomMinimumSize = new Vector2(160, 30) };
         UiStyle.ApplyButtonTheme(_menuButton);
         _menuButton.Pressed += () => MainMenuRequested?.Invoke();
         resultButtons.AddChild(_menuButton);
@@ -657,7 +657,7 @@ public partial class CombatOverlay : Control
 
         _resultLabel.Text = _session.Outcome switch
         {
-            CombatOutcome.PlayerVictory => "ПОБЕДА",
+            CombatOutcome.PlayerVictory => VictoryTitle(),
             CombatOutcome.PlayerDefeated => "ПОРАЖЕНИЕ",
             CombatOutcome.PlayerFled => "Вы сбежали из боя",
             CombatOutcome.EnemyFled => "Противник сбежал",
@@ -665,6 +665,12 @@ public partial class CombatOverlay : Control
         };
         _resultLabel.AddThemeColorOverride("font_color",
             _session.Outcome == CombatOutcome.PlayerDefeated ? UiStyle.DangerText : UiStyle.Accent);
+    }
+
+    private string VictoryTitle()
+    {
+        int xp = _session?.Enemy is EnemyCombatant ec ? ec.Data.XpReward : 0;
+        return xp > 0 ? $"ПОБЕДА · +{xp} XP" : "ПОБЕДА";
     }
 
     private void RollVictoryLoot()

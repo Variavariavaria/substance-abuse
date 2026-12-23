@@ -74,7 +74,7 @@ public partial class RoomLootPanel : Control
         var margin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
         margin.AddThemeConstantOverride("margin_left", 66);
         margin.AddThemeConstantOverride("margin_right", 66);
-        margin.AddThemeConstantOverride("margin_top", 26);
+        margin.AddThemeConstantOverride("margin_top", 50);
         margin.AddThemeConstantOverride("margin_bottom", 26);
         AddChild(margin);
         margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -164,15 +164,28 @@ public partial class RoomLootPanel : Control
         int notOpened = _containers.Count(c => !c.IsOpened && !c.IsSearched);
         bool allSearched = _containers.All(c => c.IsSearched);
         bool anyRemaining = _containers.Any(c => c.IsOpened && (c.Items.Count > 0 || c.HasNote));
+        int remainingItems = _containers.Where(c => c.IsOpened && !c.IsSearched).Sum(c => c.Items.Count);
+        int remainingNotes = _containers.Count(c => c.IsOpened && !c.IsSearched && c.HasNote);
 
         _takeAllButton.Visible = anyRemaining;
 
-        if (allSearched)
+        if (allSearched || (notOpened == 0 && remainingItems == 0 && remainingNotes == 0))
+        {
             _footer.Text = UiStyle.Text.NothingLeft;
-        else if (anyRemaining && notOpened == 0)
-            _footer.Text = "Заберите оставшиеся предметы из открытых контейнеров.";
+            _footer.AddThemeColorOverride("font_color", UiStyle.MutedText);
+        }
+        else if (remainingItems > 0 || remainingNotes > 0)
+        {
+            string text = $"Не осмотрено: {notOpened} · Осталось предметов: {remainingItems}";
+            if (remainingNotes > 0) text += $" · записок: {remainingNotes}";
+            _footer.Text = text;
+            _footer.AddThemeColorOverride("font_color", remainingItems > 0 ? UiStyle.BuffText : UiStyle.MutedText);
+        }
         else
+        {
             _footer.Text = $"Не осмотрено контейнеров: {notOpened}";
+            _footer.AddThemeColorOverride("font_color", UiStyle.MutedText);
+        }
     }
 
     private Control BuildContainerCard(ContainerData container)

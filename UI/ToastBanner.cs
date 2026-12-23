@@ -5,14 +5,16 @@ using Godot;
 
 namespace SubstanceAbuse.UI;
 
-/// <summary>Короткое уведомление в правом нижнем углу правой области мира (очередь без наложений).</summary>
+/// <summary>Короткое уведомление вверху по центру правой области мира (очередь без наложений).</summary>
 public partial class ToastBanner : PanelContainer
 {
     private const double FadeInSeconds = 0.15;
     private const double HoldSeconds = 2.4;
     private const double FadeOutSeconds = 0.25;
-    private const float Margin = 12f;
+    private const float Margin = 10f;
     private const int MaxQueued = 4;
+
+    private static readonly Color ToastBackground = new(0.094f, 0.106f, 0.086f, 0.95f);
 
     private readonly Queue<string> _queue = new();
     private Label _label = null!;
@@ -27,7 +29,7 @@ public partial class ToastBanner : PanelContainer
         Visible = false;
 
         AddThemeStyleboxOverride("panel",
-            UiStyle.CreateCardStyle(UiStyle.CardBackground, UiStyle.BorderAccent, 12, 7, 4));
+            UiStyle.CreateCardStyle(ToastBackground, UiStyle.BorderAccent, 12, 7, 4));
 
         _label = new Label
         {
@@ -112,6 +114,7 @@ public partial class ToastBanner : PanelContainer
         if (GetParent() is not Control parent) return;
         Vector2 min = GetCombinedMinimumSize();
         Size = min;
-        Position = new Vector2(parent.Size.X - min.X - Margin, parent.Size.Y - min.Y - Margin);
+        // Верхний центр правой области: под шапкой мира, не задевает кнопки модальных окон.
+        Position = new Vector2(Mathf.Max(0f, (parent.Size.X - min.X) / 2f), Margin);
     }
 }
