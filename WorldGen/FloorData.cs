@@ -13,4 +13,7 @@ public class FloorData
 
     /// <summary>Противники по индексу комнаты на этом этаже.</summary>
     public Dictionary<int, EnemyData> RoomEnemies { get; set; } = new();
+
+    /// <summary>Контейнеры с лутом по индексу комнаты (заполняется LootWorldPopulator).</summary>
+    public Dictionary<int, List<ContainerData>> RoomContainers { get; set; } = new();
 }
