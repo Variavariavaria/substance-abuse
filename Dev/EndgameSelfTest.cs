@@ -105,7 +105,7 @@ public static class EndgameSelfTest
             cloneLenient.DamageMod < cloneNormal.DamageMod &&
             cloneNightmare.DamageMod > cloneNormal.DamageMod &&
             cloneNightmare.XpReward > cloneNormal.XpReward &&
-            fresh.MaxHealth == 42 && fresh.DamageMod == 1.25 &&
+            fresh.MaxHealth == 46 && fresh.DamageMod == 1.35 &&
             !ReferenceEquals(normal, cloneNightmare));
     }
 

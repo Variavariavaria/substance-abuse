@@ -29,6 +29,9 @@ public class CombatSession
     public ICombatant CurrentActor => _currentActor;
     public bool WaitingForPlayerInput { get; private set; }
 
+    /// <summary>Сработала вторая фаза финального босса (HP ≤ 50%).</summary>
+    public bool FinalPhaseTriggered => _finalPhaseTriggered;
+
     public List<string> Journal { get; } = new();
 
     public event Action<string>? JournalAppended;
@@ -266,9 +269,9 @@ public class CombatSession
 
         _finalPhaseTriggered = true;
         AppendLog("Субстанция пробуждается: «Ты почти дома. Останься.»");
-        bool hit = Player.SpendOrTakeMentalDamage(3);
+        bool hit = Player.SpendOrTakeMentalDamage(2);
         AppendLog(hit
-            ? "Ментальное давление: Субстанция наносит 3 мент. урона Игроку."
+            ? "Ментальное давление: Субстанция наносит 2 мент. урона Игроку."
             : "Ментальное давление Субстанции поглощено «Самоуверенностью».");
         Enemy.AddEffect(CombatCatalog.GetEffect("anger"), 1);
         AppendLog("Субстанция приходит в «Гнев» — её удары становятся вдвое сильнее.");
