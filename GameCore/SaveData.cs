@@ -86,6 +86,14 @@ public class WorldDiffSaveData
     public List<string> DefeatedRooms { get; set; } = new();
     public List<ContainerDiffData> Containers { get; set; } = new();
     public List<TraderStockSaveData> Traders { get; set; } = new();
+    public List<RoomFeatureDiffData> ResolvedFeatures { get; set; } = new();
+}
+
+public class RoomFeatureDiffData
+{
+    public int FloorNumber { get; set; }
+    public int RoomIndex { get; set; }
+    public string ResolutionText { get; set; } = "";
 }
 
 public class TraderStockSaveData

@@ -115,6 +115,7 @@ public partial class GameScreen : Control
 		if (pending == null && _player != null && _player.Tokens == 0)
 			_player.AddTokens(10);
 
+		_baseState.Changed += OnBaseStateChanged;
 		GenerateAndShowWorld();
 
 		if (pending != null && pending.Position != null)
@@ -162,6 +163,8 @@ public partial class GameScreen : Control
 				roomView.SetContainers(containers);
 				floorData.RoomTraders.TryGetValue(i, out TraderData? trader);
 				roomView.SetTrader(trader);
+				floorData.RoomFeatures.TryGetValue(i, out RoomFeatureData? feature);
+				roomView.SetFeature(feature);
 			}
 		}
 
@@ -329,6 +332,7 @@ public partial class GameScreen : Control
 	public override void _ExitTree()
 	{
 		UnbindPlayerEvents();
+		_baseState.Changed -= OnBaseStateChanged;
 		Core.Instance.Bus.OnTraderOpened -= OnTraderOpenedEvent;
 		SoundManager.StopAmbient();
 
@@ -338,6 +342,7 @@ public partial class GameScreen : Control
 			_lootPanel.Changed -= OnLootPanelChanged;
 			_lootPanel.NoteReadRequested -= OnLootNoteRead;
 			_lootPanel.ToastRequested -= OnToastRequested;
+			_lootPanel.FeatureChoiceRequested -= OnFeatureChoiceRequested;
 			_lootPanel = null;
 		}
 
@@ -396,6 +401,12 @@ public partial class GameScreen : Control
 	private void OnTraderOpenedEvent() => GameLog.Info("EventBus: открыта торговля (OnTraderOpened)");
 
 	private void OnOverlayStateChanged() => UpdateHeaderButtons();
+
+	private void OnBaseStateChanged()
+	{
+		UpdateHeaderButtons();
+		FindRoomView((100, 0))?.RefreshInterior();
+	}
 
 	private void UnbindPlayerEvents()
 	{
@@ -654,7 +665,7 @@ public partial class GameScreen : Control
 			case Key.E:
 			case Key.Enter:
 			case Key.KpEnter:
-				if (!CurrentRoomHasUnsearchedContainers()) return false;
+				if (!CanInspectCurrentRoom()) return false;
 				OpenLootPanelForCurrentRoom();
 				return true;
 			case Key.T:
@@ -826,6 +837,7 @@ public partial class GameScreen : Control
 			_worldFloors = WorldGenerator.GenerateWorld();
 			LootWorldPopulator.Populate(_worldFloors);
 			TraderCatalog.PlaceTraders(_worldFloors);
+			RoomFeaturePopulator.Populate(_worldFloors);
 			var floorScene = GD.Load<PackedScene>("res://WorldGen/FloorView.tscn");
 
 			if (floorScene == null)
@@ -845,7 +857,7 @@ public partial class GameScreen : Control
 			{
 				var floorInstance = floorScene.Instantiate<FloorView>();
 				WorldArea.AddChild(floorInstance);
-				floorInstance.Setup(floorData);
+				floorInstance.Setup(floorData, _baseState);
 				_floorViews.Add(floorInstance);
 
 				foreach (var roomView in floorInstance.RoomViews)
@@ -906,8 +918,8 @@ public partial class GameScreen : Control
 
 		if (targetPos == _currentPlayerPos)
 		{
-			if (CurrentRoomHasUnsearchedContainers()) OpenLootPanelForCurrentRoom();
-			else OpenTraderForCurrentRoom();
+			if (CanInspectCurrentRoom()) OpenLootPanelForCurrentRoom();
+			else if (IsTraderHere()) OpenTraderForCurrentRoom();
 			return;
 		}
 
@@ -953,8 +965,8 @@ public partial class GameScreen : Control
 			// При возвращении на базу делаем тихое автосохранение.
 			if (_currentPlayerPos.floor == 100) SaveRun("возвращение на базу");
 
-			// В мирной комнате с необследованными контейнерами окно обыска открывается само.
-			if (CurrentRoomHasUnsearchedContainers()) OpenLootPanelForCurrentRoom();
+			// В мирной комнате с необследованными контейнерами или событием окно осмотра открывается само.
+			if (CurrentRoomHasUnsearchedContainers() || CurrentRoomHasPendingFeature()) OpenLootPanelForCurrentRoom();
 			else if (IsTraderHere()) OpenTraderForCurrentRoom();
 		}
 		catch (Exception ex)
@@ -1058,6 +1070,36 @@ public partial class GameScreen : Control
 		return LootActions.HasUnsearched(containers);
 	}
 
+	private string CurrentRoomId()
+	{
+		FloorData? floor = _worldFloors.FirstOrDefault(f => f.FloorNumber == _currentPlayerPos.floor);
+		if (floor == null || _currentPlayerPos.index < 0 || _currentPlayerPos.index >= floor.Rooms.Count) return "";
+		return floor.Rooms[_currentPlayerPos.index];
+	}
+
+	private RoomFeatureData? CurrentRoomFeature()
+	{
+		FloorData? floor = _worldFloors.FirstOrDefault(f => f.FloorNumber == _currentPlayerPos.floor);
+		if (floor == null || !floor.RoomFeatures.TryGetValue(_currentPlayerPos.index, out RoomFeatureData? feature)) return null;
+		return feature;
+	}
+
+	private bool CurrentRoomHasPendingFeature()
+	{
+		RoomFeatureData? feature = CurrentRoomFeature();
+		return feature != null && !feature.Resolved;
+	}
+
+	private bool CanInspectCurrentRoom()
+	{
+		if (CurrentRoomHasUnsearchedContainers()) return true;
+		if (CurrentRoomFeature() != null) return true;
+		string roomId = CurrentRoomId();
+		if (!LootWorldPopulator.IsOrdinaryRoom(roomId)) return false;
+		FloorData? floor = _worldFloors.FirstOrDefault(f => f.FloorNumber == _currentPlayerPos.floor);
+		return floor != null && !string.IsNullOrWhiteSpace(RoomContentCatalog.GetRoomFlavor(roomId, floor.Tag, floor.FloorNumber));
+	}
+
 	private bool HasUnsearchedContainersAt((int floor, int index) pos)
 	{
 		FloorData? floor = _worldFloors.FirstOrDefault(f => f.FloorNumber == pos.floor);
@@ -1074,7 +1116,15 @@ public partial class GameScreen : Control
 		bool busy = inCombat || IsModalOpen;
 		bool onBase = _currentPlayerPos.floor == 100;
 
-		_lootButton.Visible = _player != null && !busy && CurrentRoomHasUnsearchedContainers();
+		_lootButton.Visible = _player != null && !busy && CanInspectCurrentRoom();
+		if (_lootButton.Visible)
+		{
+			bool containers = CurrentRoomHasUnsearchedContainers();
+			_lootButton.Text = containers ? UiStyle.Text.Loot : "Осмотреть";
+			_lootButton.TooltipText = containers
+				? "Обыскать комнату: контейнеры и обстановка"
+				: "Осмотреть комнату: обстановка и событие";
+		}
 		if (_traderButton != null)
 		{
 			_traderButton.Visible = _player != null && !inCombat && IsTraderHere();
@@ -1180,25 +1230,68 @@ public partial class GameScreen : Control
 
 		FloorData? floor = _worldFloors.FirstOrDefault(f => f.FloorNumber == _currentPlayerPos.floor);
 		if (floor == null) return;
-		if (!floor.RoomContainers.TryGetValue(_currentPlayerPos.index, out List<ContainerData>? containers)) return;
-		if (!LootActions.HasUnsearched(containers)) return;
+		if (!CanInspectCurrentRoom()) return;
 
-		string roomName = _currentPlayerPos.index >= 0 && _currentPlayerPos.index < floor.Rooms.Count
-			? UiStyle.GetRoomDisplayName(floor.Rooms[_currentPlayerPos.index])
+		floor.RoomContainers.TryGetValue(_currentPlayerPos.index, out List<ContainerData>? containers);
+		IReadOnlyList<ContainerData> list = containers ?? (IReadOnlyList<ContainerData>)Array.Empty<ContainerData>();
+		floor.RoomFeatures.TryGetValue(_currentPlayerPos.index, out RoomFeatureData? feature);
+		string roomId = _currentPlayerPos.index >= 0 && _currentPlayerPos.index < floor.Rooms.Count
+			? floor.Rooms[_currentPlayerPos.index]
 			: "";
+		string roomName = UiStyle.GetRoomDisplayName(roomId);
+		string flavor = RoomContentCatalog.GetRoomFlavor(roomId, floor.Tag, floor.FloorNumber);
 
 		_lootPanel = new RoomLootPanel { Name = "RoomLootPanel" };
 		_scrollWrapper.AddChild(_lootPanel);
 		SoundManager.PlayUiOpen();
-		_lootPanel.Setup(_player, roomName, containers);
+		_lootPanel.Setup(_player, roomName, list, feature, flavor, floor.FloorNumber);
 		_lootPanel.Closed += OnLootPanelClosed;
 		_lootPanel.Changed += OnLootPanelChanged;
 		_lootPanel.NoteReadRequested += OnLootNoteRead;
 		_lootPanel.ToastRequested += OnToastRequested;
+		_lootPanel.FeatureChoiceRequested += OnFeatureChoiceRequested;
 
 		UpdateHeaderButtons();
 		UpdatePlayerVisualPosition(_currentPlayerPos);
-		GameLog.Info($"Открыта панель обыска: {roomName}");
+		GameLog.Info($"Открыто окно комнаты: {roomName} (контейнеров {list.Count}, событие {(feature != null ? feature.Title : "нет")})");
+	}
+
+	private void OnFeatureChoiceRequested(RoomFeatureData feature, string choiceId)
+	{
+		if (_player == null || feature == null) return;
+
+		bool ok = RoomFeatureActions.TryResolveChoice(feature, choiceId, _player, null, out RoomFeatureOutcome outcome);
+		PlayFeatureSound(outcome.SoundHint);
+
+		if (ok && feature.Resolved)
+		{
+			ShowToast(outcome.Message);
+			FindRoomView((_currentPlayerPos.floor, _currentPlayerPos.index))?.SetFeature(feature);
+		}
+		else if (!ok)
+		{
+			ShowToast(outcome.Message);
+		}
+
+		_lootPanel?.RefreshFeature();
+		UpdateHeaderButtons();
+		UpdatePlayerVisualPosition(_currentPlayerPos);
+	}
+
+	private static void PlayFeatureSound(string soundHint)
+	{
+		switch (soundHint)
+		{
+			case "loot": SoundManager.PlayLoot(); break;
+			case "note": SoundManager.PlayNote(); break;
+			case "mental": SoundManager.PlayMental(); break;
+			case "rest": SoundManager.PlayRest(); break;
+			case "craft": SoundManager.PlayCraft(); break;
+			case "hit": SoundManager.PlayHit(); break;
+			case "debuff": SoundManager.PlayDebuff(); break;
+			case "coin": SoundManager.PlayCoin(); break;
+			default: SoundManager.PlayUiClick(); break;
+		}
 	}
 
 	private void ShowToast(string message)
@@ -1226,6 +1319,8 @@ public partial class GameScreen : Control
 		FloorData? floor = _worldFloors.FirstOrDefault(f => f.FloorNumber == _currentPlayerPos.floor);
 		if (floor != null && floor.RoomContainers.TryGetValue(_currentPlayerPos.index, out List<ContainerData>? containers))
 			FindRoomView(_currentPlayerPos)?.SetContainers(containers);
+		if (floor != null && floor.RoomFeatures.TryGetValue(_currentPlayerPos.index, out RoomFeatureData? feature))
+			FindRoomView(_currentPlayerPos)?.SetFeature(feature);
 		if (_player != null)
 			RunSession.Stats.NotesFound = Math.Max(RunSession.Stats.NotesFound, _player.Notebook.FoundNotes.Count);
 		UpdateHeaderButtons();
@@ -1239,6 +1334,7 @@ public partial class GameScreen : Control
 			_lootPanel.Changed -= OnLootPanelChanged;
 			_lootPanel.NoteReadRequested -= OnLootNoteRead;
 			_lootPanel.ToastRequested -= OnToastRequested;
+			_lootPanel.FeatureChoiceRequested -= OnFeatureChoiceRequested;
 			_scrollWrapper.RemoveChild(_lootPanel);
 			_lootPanel.QueueFree();
 			_lootPanel = null;

@@ -270,6 +270,17 @@ public static class SaveSystem
 
         foreach (FloorData floor in floors)
         {
+            foreach (KeyValuePair<int, RoomFeatureData> pair in floor.RoomFeatures)
+            {
+                if (!pair.Value.Resolved) continue;
+                diff.ResolvedFeatures.Add(new RoomFeatureDiffData
+                {
+                    FloorNumber = floor.FloorNumber,
+                    RoomIndex = pair.Key,
+                    ResolutionText = pair.Value.ResolutionText ?? "",
+                });
+            }
+
             foreach (KeyValuePair<int, TraderData> pair in floor.RoomTraders)
             {
                 diff.Traders.Add(new TraderStockSaveData
@@ -438,6 +449,15 @@ public static class SaveSystem
                 {
                     if (ItemCatalog.Exists(itemId)) trader.StockItemIds.Add(itemId);
                 }
+            }
+
+            foreach (RoomFeatureDiffData rf in diff.ResolvedFeatures ?? new List<RoomFeatureDiffData>())
+            {
+                if (!byFloor.TryGetValue(rf.FloorNumber, out FloorData? floor)) continue;
+                if (!floor.RoomFeatures.TryGetValue(rf.RoomIndex, out RoomFeatureData? feature)) continue;
+
+                feature.Resolved = true;
+                feature.ResolutionText = rf.ResolutionText ?? "";
             }
         }
         catch (Exception ex)
