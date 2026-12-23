@@ -383,15 +383,15 @@ public partial class CombatOverlay : Control
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0, 118),
+            CustomMinimumSize = new Vector2(0, 128),
         };
         frame.AddThemeStyleboxOverride("panel",
             UiStyle.CreateCardStyle(UiStyle.CardBackgroundSunken, UiStyle.BorderSubtle, 10, 2));
 
         // Внутренние верхний/нижний отступы, чтобы текст не прилипал к рамке.
         var pad = new MarginContainer();
-        pad.AddThemeConstantOverride("margin_top", 5);
-        pad.AddThemeConstantOverride("margin_bottom", 5);
+        pad.AddThemeConstantOverride("margin_top", 4);
+        pad.AddThemeConstantOverride("margin_bottom", 4);
         frame.AddChild(pad);
 
         _journal = new RichTextLabel
@@ -415,15 +415,15 @@ public partial class CombatOverlay : Control
     {
         if (!_journalNeedsTrim || _journal == null) return;
         _journalNeedsTrim = false;
+        if (_journalEntries.Count <= 1) return;
 
-        // Показываем только целые строки: лишние верхние строки убираем, полустрок на границе нет.
-        int guard = 0;
-        while (_journalEntries.Count > 1 &&
-               _journal.GetLineCount() > _journal.GetVisibleLineCount() &&
-               guard++ < 16)
+        // Убираем по одной верхней строке за кадр, чтобы RichTextLabel успел пересчитать высоту,
+        // и показываем только целые строки — без обрезанных полустрок на границе.
+        if (_journal.GetContentHeight() > _journal.Size.Y + 0.5f)
         {
             _journalEntries.RemoveAt(0);
             _journal.Text = string.Join("\n", _journalEntries);
+            _journalNeedsTrim = true;
         }
     }
 
