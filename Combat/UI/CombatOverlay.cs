@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Godot;
+using SubstanceAbuse.Audio;
 using SubstanceAbuse.Characters;
 using SubstanceAbuse.Combat.Data;
 using SubstanceAbuse.Combat.Logic;
@@ -839,10 +840,26 @@ public partial class CombatOverlay : Control
     private void OnJournalAppended(string line)
     {
         if (_journal == null || !IsInsideTree()) return;
+        PlayJournalSound(line);
         _journalEntries.Add(FormatJournalLine(line));
         if (_journalEntries.Count > 14) _journalEntries.RemoveAt(0);
         _journal.Text = string.Join("\n", _journalEntries);
         _journalNeedsTrim = true;
+    }
+
+    /// <summary>Озвучка событий боя по строкам журнала (процедурные SFX).</summary>
+    private static void PlayJournalSound(string line)
+    {
+        if (line.Contains("наносит", StringComparison.Ordinal))
+        {
+            if (line.Contains("поглощено бронёй", StringComparison.Ordinal)) SoundManager.PlayArmorHit();
+            else if (line.Contains("физ. урона", StringComparison.Ordinal)) SoundManager.PlayHit();
+            else if (line.Contains("мент. урона", StringComparison.Ordinal)) SoundManager.PlayMental();
+        }
+        else if (line.Contains("получает эффект", StringComparison.Ordinal)) SoundManager.PlayDebuff();
+        else if (line.Contains("Победа!", StringComparison.Ordinal)) SoundManager.PlayVictory();
+        else if (line.Contains("Поражение", StringComparison.Ordinal)) SoundManager.PlayDefeat();
+        else if (line.Contains("Субстанция пробуждается", StringComparison.Ordinal)) SoundManager.PlayPhaseTwo();
     }
 
     /// <summary>BBCode-подсветка строк журнала: раунды, урон, эффекты, восстановление, исход.</summary>

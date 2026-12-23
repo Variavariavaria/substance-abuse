@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using SubstanceAbuse.Audio;
 using SubstanceAbuse.Characters;
 using SubstanceAbuse.Common;
 using SubstanceAbuse.Items;
@@ -347,6 +348,7 @@ public partial class RoomLootPanel : Control
     private void OpenContainer(ContainerData container)
     {
         if (!LootActions.Open(container)) return;
+        SoundManager.PlayLoot();
         Refresh();
         Changed?.Invoke();
     }
@@ -356,7 +358,11 @@ public partial class RoomLootPanel : Control
         if (_player == null) return;
 
         ItemData? taken = LootActions.TakeItem(container, item, _player);
-        if (taken != null) ToastRequested?.Invoke($"Получено: {taken.ItemName}");
+        if (taken != null)
+        {
+            SoundManager.PlayLoot();
+            ToastRequested?.Invoke($"Получено: {taken.ItemName}");
+        }
         Refresh();
         Changed?.Invoke();
     }
@@ -368,6 +374,7 @@ public partial class RoomLootPanel : Control
         NoteData? note = LootActions.TakeNote(container, _player, out bool alreadyKnown);
         if (note != null)
         {
+            SoundManager.PlayNote();
             ToastRequested?.Invoke(alreadyKnown
                 ? $"Записка уже в блокноте: «{note.Title}»"
                 : $"Новая записка: «{note.Title}»");
@@ -383,6 +390,7 @@ public partial class RoomLootPanel : Control
         if (_player == null) return;
 
         List<NoteData> notes = LootActions.TakeAllOpened(_containers, _player, out int itemsTaken, out _);
+        if (itemsTaken + notes.Count > 0) SoundManager.PlayLoot();
         if (itemsTaken > 0 && notes.Count > 0)
             ToastRequested?.Invoke($"Взято предметов: {itemsTaken} · записок: {notes.Count}");
         else if (itemsTaken > 0)

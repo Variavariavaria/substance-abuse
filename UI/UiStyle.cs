@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using SubstanceAbuse.Audio;
 using SubstanceAbuse.Items;
 
 namespace SubstanceAbuse.UI;
@@ -157,6 +158,14 @@ public static class UiStyle
 		btn.AddThemeColorOverride("font_pressed_color", accentBorder ?? Accent);
 		btn.AddThemeColorOverride("font_focus_color", accentBorder ?? TextColor);
 		btn.AddThemeColorOverride("font_disabled_color", MutedText);
+		HookClickSound(btn);
+	}
+
+	private static void HookClickSound(Button btn)
+	{
+		if (btn.HasMeta("sfx_click")) return;
+		btn.SetMeta("sfx_click", true);
+		btn.Pressed += SoundManager.PlayUiClick;
 	}
 
 	/// <summary>Компактная кнопка (для «+», «‹ ›» и мелких действий в тесных панелях).</summary>
@@ -173,6 +182,7 @@ public static class UiStyle
 		btn.AddThemeColorOverride("font_focus_color", TextColor);
 		btn.AddThemeColorOverride("font_disabled_color", MutedText);
 		btn.AddThemeFontSizeOverride("font_size", FontSize - 4);
+		HookClickSound(btn);
 	}
 
 	/// <summary>Компактный цветной бейдж (теги эффектов, категорий, индикаторов).</summary>

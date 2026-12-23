@@ -1,5 +1,6 @@
 #nullable enable
 using Godot;
+using SubstanceAbuse.Audio;
 using SubstanceAbuse.Characters;
 using SubstanceAbuse.Common;
 
@@ -127,6 +128,7 @@ public partial class CharacterSidebar : PanelContainer
         if (_current == 2 && index != 2) _notebook.ReleaseInputFocus();
 
         _current = index;
+        SoundManager.PlayUiClick();
         for (int i = 0; i < _pages.Length; i++)
         {
             _pages[i].Visible = i == index;

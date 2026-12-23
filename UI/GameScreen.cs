@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using SubstanceAbuse.Audio;
 using SubstanceAbuse.Base;
 using SubstanceAbuse.Characters;
 using SubstanceAbuse.Combat.Data;
@@ -80,6 +81,8 @@ public partial class GameScreen : Control
 		SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 		BuildLayout();
 		Core.Instance.Bus.OnTraderOpened += OnTraderOpenedEvent;
+		SoundManager.StartAmbient();
+		SoundManager.SetAmbientDepth(_currentPlayerPos.floor);
 
 		GameLog.Info($"GameScreen: старт мира с сидом «{Core.Instance.Random.CurrentSeed}»");
 
@@ -309,6 +312,7 @@ public partial class GameScreen : Control
 	{
 		UnbindPlayerEvents();
 		Core.Instance.Bus.OnTraderOpened -= OnTraderOpenedEvent;
+		SoundManager.StopAmbient();
 
 		if (_lootPanel != null)
 		{
@@ -754,6 +758,7 @@ public partial class GameScreen : Control
 			{
 				_currentPlayerPos = path[i];
 				RegisterRoomVisit(_currentPlayerPos.floor);
+				SoundManager.PlayStep();
 				UpdatePlayerVisualPosition(_currentPlayerPos);
 				UpdateLocationLabel();
 
@@ -966,6 +971,7 @@ public partial class GameScreen : Control
 
 		_traderPanel = new TraderPanel { Name = "TraderPanel" };
 		_scrollWrapper.AddChild(_traderPanel);
+		SoundManager.PlayUiOpen();
 		_traderPanel.Setup(_player, trader);
 		_traderPanel.Closed += OnTraderPanelClosed;
 		_traderPanel.ToastRequested += OnToastRequested;
@@ -1013,6 +1019,7 @@ public partial class GameScreen : Control
 
 		_lootPanel = new RoomLootPanel { Name = "RoomLootPanel" };
 		_scrollWrapper.AddChild(_lootPanel);
+		SoundManager.PlayUiOpen();
 		_lootPanel.Setup(_player, roomName, containers);
 		_lootPanel.Closed += OnLootPanelClosed;
 		_lootPanel.Changed += OnLootPanelChanged;
@@ -1310,6 +1317,7 @@ public partial class GameScreen : Control
 		RegisterRoomVisit(pos.floor);
 		UpdatePlayerVisualPosition(pos);
 		UpdateLocationLabel();
+		SoundManager.SetAmbientDepth(pos.floor);
 	}
 
 	// ---- База игрока, пауза и сохранения ----
@@ -1330,6 +1338,7 @@ public partial class GameScreen : Control
 			CurrentFloor = _currentPlayerPos.floor,
 		};
 		_scrollWrapper.AddChild(_baseHub);
+		SoundManager.PlayUiOpen();
 		_baseHub.Setup(_player, _baseState, tab);
 		_baseHub.Closed += OnBaseHubClosed;
 		_baseHub.ToastRequested += OnToastRequested;
@@ -1400,8 +1409,10 @@ public partial class GameScreen : Control
 		_pausePanel.SaveAndExitRequested += OnPauseSaveAndExit;
 		_pausePanel.ExitWithoutSaveRequested += OnPauseExitWithoutSave;
 
+		SoundManager.PlayUiOpen();
 		UpdateHeaderButtons();
 		UpdatePlayerVisualPosition(_currentPlayerPos);
+		SoundManager.SetAmbientPaused(true);
 		GameLog.Info("Открыто окно паузы");
 	}
 
@@ -1418,6 +1429,7 @@ public partial class GameScreen : Control
 			_pausePanel = null;
 		}
 
+		SoundManager.SetAmbientPaused(false);
 		UpdateHeaderButtons();
 		UpdatePlayerVisualPosition(_currentPlayerPos);
 	}

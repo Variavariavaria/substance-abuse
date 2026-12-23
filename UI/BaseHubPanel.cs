@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using SubstanceAbuse.Audio;
 using SubstanceAbuse.Base;
 using SubstanceAbuse.Characters;
 using SubstanceAbuse.Items;
@@ -169,6 +170,7 @@ public partial class BaseHubPanel : Control
 
     private void SwitchTab(int index)
     {
+        if (_tab != index) SoundManager.PlayUiClick();
         _tab = Mathf.Clamp(index, 0, TabDefs.Length - 1);
         Refresh();
     }
@@ -307,6 +309,7 @@ public partial class BaseHubPanel : Control
         int target = _state.GetLevel(id) + 1;
         if (BaseActions.TryUpgrade(id, _player, _state))
         {
+            SoundManager.PlayCraft();
             string name = StationCatalog.Get(id).Name;
             ToastRequested?.Invoke(target <= 1
                 ? $"Построено: {name} ур. {target}"
@@ -396,6 +399,7 @@ public partial class BaseHubPanel : Control
         if (_player == null) return;
         if (BaseActions.TrySalvage(item, _player))
         {
+            SoundManager.PlayCraft();
             ToastRequested?.Invoke($"Разобрано: {item.ItemName}");
             Changed?.Invoke();
             Refresh();
@@ -523,6 +527,7 @@ public partial class BaseHubPanel : Control
 
         if (BaseActions.TryCraft(recipe, _player, _state))
         {
+            SoundManager.PlayCraft();
             int count = Math.Max(1, recipe.ResultCount);
             ToastRequested?.Invoke($"Создано: {ItemCatalog.DisplayName(recipe.ResultItemId)} ×{count}");
             Changed?.Invoke();
@@ -609,6 +614,7 @@ public partial class BaseHubPanel : Control
         if (_player == null || _state == null) return;
 
         RestReport report = BaseActions.Rest(_player, _state);
+        SoundManager.PlayRest();
         ToastRequested?.Invoke(report.Message);
         Changed?.Invoke();
         Refresh();
@@ -672,6 +678,7 @@ public partial class BaseHubPanel : Control
 
         if (BaseActions.TryCollectWater(_player, _state))
         {
+            SoundManager.PlayLoot();
             ToastRequested?.Invoke($"Получено: {ItemCatalog.DisplayName(BaseActions.WaterItemId(_state))}");
             Changed?.Invoke();
             Refresh();

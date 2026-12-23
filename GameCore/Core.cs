@@ -25,6 +25,7 @@ public partial class Core : Node
 
 		// Применяем сохранённые пользователем настройки (безопасно в headless).
 		SettingsStorage.EnsureLoaded();
+		AddChild(new Audio.SoundManager { Name = "SoundManager" });
 
 #if DEBUG
 		// Головной прогон автотестов: godot --headless --path . -- --combat-selftest | --player-selftest
@@ -52,6 +53,11 @@ public partial class Core : Node
 		else if (Array.IndexOf(args, "--endgame-selftest") >= 0)
 		{
 			EndgameSelfTest.Run();
+			GetTree().Quit();
+		}
+		else if (Array.IndexOf(args, "--balance-sim") >= 0)
+		{
+			BalanceSim.Run();
 			GetTree().Quit();
 		}
 #endif

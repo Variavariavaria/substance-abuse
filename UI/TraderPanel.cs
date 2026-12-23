@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using SubstanceAbuse.Audio;
 using SubstanceAbuse.Characters;
 using SubstanceAbuse.GameCore;
 using SubstanceAbuse.Items;
@@ -296,6 +297,7 @@ public partial class TraderPanel : Control
         if (_player == null || _trader == null) return;
         if (TraderCatalog.TryBuy(_trader, _player, item.ItemID, out string message))
         {
+            SoundManager.PlayCoin();
             ToastRequested?.Invoke(message);
             Changed?.Invoke();
             Refresh();
@@ -311,6 +313,7 @@ public partial class TraderPanel : Control
         if (_player == null || _trader == null) return;
         if (TraderCatalog.TrySell(_trader, _player, item, out string message))
         {
+            SoundManager.PlayCoin();
             ToastRequested?.Invoke(message);
             Changed?.Invoke();
             Refresh();

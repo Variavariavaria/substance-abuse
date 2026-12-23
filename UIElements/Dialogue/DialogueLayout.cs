@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using SubstanceAbuse.Audio;
 using SubstanceAbuse.Common;
 using SubstanceAbuse.GameCore;
 using SubstanceAbuse.UI;
@@ -99,6 +100,7 @@ public partial class DialogueLayout : Control
         _currentNodeId = node.Id;
         _npcResponseText.Text = node.NpcText;
         LayoutChoices(node);
+        SoundManager.PlayVoice();
         GameLog.Info($"Диалог: узел «{node.Id}»");
     }
 
