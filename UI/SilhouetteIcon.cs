@@ -8,6 +8,11 @@ public enum SilhouetteKind
 {
     AvatarPortrait,
     EnemyPortrait,
+    EnemyHeavy,
+    EnemyCultist,
+    EnemyHound,
+    EnemyMiniBoss,
+    EnemyFinalBoss,
     PlayerToken,
     ItemWeapon,
     ItemArmor,
@@ -68,6 +73,11 @@ public partial class SilhouetteIcon : Control
         {
             case SilhouetteKind.AvatarPortrait: DrawAvatarPortrait(s); break;
             case SilhouetteKind.EnemyPortrait: DrawEnemyPortrait(s); break;
+            case SilhouetteKind.EnemyHeavy: DrawEnemyHeavy(s); break;
+            case SilhouetteKind.EnemyCultist: DrawEnemyCultist(s); break;
+            case SilhouetteKind.EnemyHound: DrawEnemyHound(s); break;
+            case SilhouetteKind.EnemyMiniBoss: DrawEnemyMiniBoss(s); break;
+            case SilhouetteKind.EnemyFinalBoss: DrawEnemyFinalBoss(s); break;
             case SilhouetteKind.PlayerToken: DrawPlayerToken(s); break;
             case SilhouetteKind.ItemWeapon: DrawItemWeapon(s); break;
             case SilhouetteKind.ItemArmor: DrawItemArmor(s); break;
@@ -165,6 +175,174 @@ public partial class SilhouetteIcon : Control
         DrawCircle(new Vector2(w * 0.675f, h * 0.342f), eyeR * 0.45f, new Color(0.85f, 0.50f, 0.50f, 0.9f));
     }
 
+    private void DrawEnemyHeavy(Vector2 s)
+    {
+        float w = s.X;
+        float h = s.Y;
+        DrawRect(new Rect2(Vector2.Zero, s), Color.FromHtml("#141414"));
+        FillEllipse(new Vector2(w * 0.5f, h * 0.95f), w * 0.42f, h * 0.05f, new Color(0, 0, 0, 0.55f));
+
+        // Широкие плечи и броня.
+        Vector2[] armor =
+        {
+            new(w * 0.12f, h * 0.98f), new(w * 0.14f, h * 0.62f), new(w * 0.28f, h * 0.44f),
+            new(w * 0.50f, h * 0.38f), new(w * 0.72f, h * 0.44f), new(w * 0.86f, h * 0.62f),
+            new(w * 0.88f, h * 0.98f),
+        };
+        DrawColoredPolygon(armor, Color.FromHtml("#272a2c"));
+        Stroke(armor, Color.FromHtml("#596066"), 1.4f);
+        DrawLine(new Vector2(w * 0.5f, h * 0.42f), new Vector2(w * 0.5f, h * 0.94f), Color.FromHtml("#454b50"), 1.2f);
+
+        // Каска и визор.
+        Vector2 head = new(w * 0.5f, h * 0.3f);
+        DrawCircle(head, w * 0.17f, Color.FromHtml("#34393c"));
+        DrawArc(head, w * 0.17f, Mathf.Pi, Mathf.Tau, 14, Color.FromHtml("#6d757a"), 1.4f, true);
+        DrawRect(new Rect2(w * 0.38f, h * 0.28f, w * 0.24f, h * 0.055f), Color.FromHtml("#0d1112"));
+        DrawLine(new Vector2(w * 0.42f, h * 0.305f), new Vector2(w * 0.58f, h * 0.305f), new Color(0.78f, 0.32f, 0.28f, 0.9f), 1.8f);
+    }
+
+    private void DrawEnemyCultist(Vector2 s)
+    {
+        float w = s.X;
+        float h = s.Y;
+        DrawRect(new Rect2(Vector2.Zero, s), Color.FromHtml("#131113"));
+        FillEllipse(new Vector2(w * 0.5f, h * 0.45f), w * 0.42f, h * 0.42f, Color.FromHtml("#1c161b"));
+
+        // Высокий узкий балахон с капюшоном.
+        Vector2[] robe =
+        {
+            new(w * 0.26f, h), new(w * 0.30f, h * 0.70f), new(w * 0.36f, h * 0.42f),
+            new(w * 0.42f, h * 0.22f), new(w * 0.50f, h * 0.12f), new(w * 0.58f, h * 0.22f),
+            new(w * 0.64f, h * 0.42f), new(w * 0.70f, h * 0.70f), new(w * 0.74f, h),
+        };
+        DrawColoredPolygon(robe, Color.FromHtml("#211b24"));
+        Stroke(robe, Color.FromHtml("#4c3f57"), 1.3f);
+        DrawColoredPolygon(new Vector2[]
+        {
+            new(w * 0.50f, h * 0.34f), new(w * 0.46f, h), new(w * 0.54f, h),
+        }, Color.FromHtml("#3b2b3f"));
+
+        // Маска и один тусклый глаз.
+        Vector2 face = new(w * 0.5f, h * 0.27f);
+        FillEllipse(face, w * 0.10f, h * 0.095f, Color.FromHtml("#c9c3b4"));
+        DrawCircle(new Vector2(w * 0.475f, h * 0.26f), Mathf.Max(1.2f, w * 0.022f), Color.FromHtml("#2b1518"));
+        DrawCircle(new Vector2(w * 0.535f, h * 0.265f), Mathf.Max(1.1f, w * 0.016f), new Color(0.55f, 0.75f, 0.55f, 0.85f));
+    }
+
+    private void DrawEnemyHound(Vector2 s)
+    {
+        float w = s.X;
+        float h = s.Y;
+        DrawRect(new Rect2(Vector2.Zero, s), Color.FromHtml("#12110f"));
+        FillEllipse(new Vector2(w * 0.5f, h * 0.93f), w * 0.40f, h * 0.045f, new Color(0, 0, 0, 0.6f));
+
+        Color fur = Color.FromHtml("#2e241e");
+        Color edge = Color.FromHtml("#5a4638");
+        // Низкое туловище.
+        FillEllipse(new Vector2(w * 0.48f, h * 0.68f), w * 0.34f, h * 0.18f, fur);
+        // Лапы.
+        DrawLine(new Vector2(w * 0.24f, h * 0.76f), new Vector2(w * 0.20f, h * 0.93f), fur, 3.2f, true);
+        DrawLine(new Vector2(w * 0.38f, h * 0.80f), new Vector2(w * 0.36f, h * 0.93f), fur, 3.0f, true);
+        DrawLine(new Vector2(w * 0.64f, h * 0.80f), new Vector2(w * 0.66f, h * 0.93f), fur, 3.0f, true);
+        DrawLine(new Vector2(w * 0.76f, h * 0.74f), new Vector2(w * 0.82f, h * 0.92f), fur, 3.2f, true);
+        // Голова и морда.
+        Vector2 head = new(w * 0.73f, h * 0.50f);
+        DrawCircle(head, w * 0.15f, fur);
+        DrawColoredPolygon(new Vector2[]
+        {
+            new(w * 0.80f, h * 0.47f), new(w * 0.96f, h * 0.55f), new(w * 0.84f, h * 0.61f),
+        }, fur);
+        Stroke(new Vector2[]
+        {
+            new(w * 0.82f, h * 0.45f), new(w * 0.87f, h * 0.30f), new(w * 0.91f, h * 0.46f),
+        }, edge, 1.3f);
+        Stroke(new Vector2[]
+        {
+            new(w * 0.20f, h * 0.66f), new(w * 0.10f, h * 0.52f), new(w * 0.16f, h * 0.44f),
+        }, edge, 1.6f, false);
+        // Глаза.
+        float r = Mathf.Max(1.3f, w * 0.025f);
+        DrawCircle(new Vector2(w * 0.735f, h * 0.485f), r, new Color(0.85f, 0.35f, 0.28f, 0.9f));
+        DrawCircle(new Vector2(w * 0.785f, h * 0.51f), r, new Color(0.85f, 0.35f, 0.28f, 0.9f));
+    }
+
+    private void DrawEnemyMiniBoss(Vector2 s)
+    {
+        float w = s.X;
+        float h = s.Y;
+        DrawRect(new Rect2(Vector2.Zero, s), Color.FromHtml("#1a1015"));
+        FillEllipse(new Vector2(w * 0.5f, h * 0.5f), w * 0.5f, h * 0.48f, Color.FromHtml("#2a121a"));
+        FillEllipse(new Vector2(w * 0.5f, h * 0.95f), w * 0.42f, h * 0.05f, new Color(0, 0, 0, 0.55f));
+
+        // Массивная фигура с наплечниками-шипами.
+        Vector2[] armor =
+        {
+            new(w * 0.10f, h * 0.98f), new(w * 0.14f, h * 0.56f), new(w * 0.04f, h * 0.44f),
+            new(w * 0.24f, h * 0.44f), new(w * 0.36f, h * 0.32f), new(w * 0.50f, h * 0.38f),
+            new(w * 0.64f, h * 0.32f), new(w * 0.76f, h * 0.44f), new(w * 0.96f, h * 0.44f),
+            new(w * 0.86f, h * 0.56f), new(w * 0.90f, h * 0.98f),
+        };
+        DrawColoredPolygon(armor, Color.FromHtml("#35262d"));
+        Stroke(armor, Color.FromHtml("#7a3b52"), 1.5f);
+        // Тусклый фонарь в груди.
+        DrawCircle(new Vector2(w * 0.5f, h * 0.62f), w * 0.10f, Color.FromHtml("#2a2118"));
+        DrawCircle(new Vector2(w * 0.5f, h * 0.62f), w * 0.065f, new Color(0.80f, 0.63f, 0.28f, 0.85f));
+
+        // Голова с короной-шипами.
+        Vector2 head = new(w * 0.5f, h * 0.22f);
+        DrawCircle(head, w * 0.15f, Color.FromHtml("#2c2026"));
+        Stroke(new Vector2[]
+        {
+            new(w * 0.38f, h * 0.16f), new(w * 0.34f, h * 0.05f), new(w * 0.43f, h * 0.12f),
+            new(w * 0.50f, h * 0.02f), new(w * 0.57f, h * 0.12f), new(w * 0.66f, h * 0.05f),
+            new(w * 0.62f, h * 0.16f),
+        }, Color.FromHtml("#8c5a42"), 1.3f, false);
+        DrawCircle(new Vector2(w * 0.455f, h * 0.225f), Mathf.Max(1.3f, w * 0.024f), new Color(0.85f, 0.32f, 0.36f, 0.9f));
+        DrawCircle(new Vector2(w * 0.545f, h * 0.225f), Mathf.Max(1.3f, w * 0.024f), new Color(0.85f, 0.32f, 0.36f, 0.9f));
+    }
+
+    private void DrawEnemyFinalBoss(Vector2 s)
+    {
+        float w = s.X;
+        float h = s.Y;
+        DrawRect(new Rect2(Vector2.Zero, s), Color.FromHtml("#0d1210"));
+        FillEllipse(new Vector2(w * 0.5f, h * 0.55f), w * 0.50f, h * 0.48f, Color.FromHtml("#12201a"));
+        FillEllipse(new Vector2(w * 0.5f, h * 0.60f), w * 0.36f, h * 0.40f, Color.FromHtml("#0b1511"));
+
+        // Размытая масса с щупальцами.
+        Color tendril = Color.FromHtml("#233228");
+        for (int i = 0; i < 8; i++)
+        {
+            float a = Mathf.Tau * i / 8f + 0.3f;
+            Vector2 start = new(w * 0.5f + Mathf.Cos(a) * w * 0.20f, h * 0.55f + Mathf.Sin(a) * h * 0.20f);
+            Vector2 mid = new(w * 0.5f + Mathf.Cos(a + 0.25f) * w * 0.40f, h * 0.55f + Mathf.Sin(a + 0.25f) * h * 0.38f);
+            Vector2 end = new(w * 0.5f + Mathf.Cos(a + 0.1f) * w * 0.48f, h * 0.55f + Mathf.Sin(a + 0.1f) * h * 0.46f);
+            DrawPolyline(new[] { start, mid, end }, tendril, 2.2f, true);
+        }
+
+        FillEllipse(new Vector2(w * 0.5f, h * 0.55f), w * 0.24f, h * 0.26f, Color.FromHtml("#1c2b22"));
+        Stroke(new Vector2[]
+        {
+            new(w * 0.32f, h * 0.62f), new(w * 0.40f, h * 0.42f), new(w * 0.50f, h * 0.30f),
+            new(w * 0.60f, h * 0.42f), new(w * 0.68f, h * 0.62f),
+        }, Color.FromHtml("#56705a"), 1.6f, false);
+
+        // Надтреснутый нимб.
+        Vector2 halo = new(w * 0.5f, h * 0.22f);
+        Color haloColor = new(0.78f, 0.80f, 0.62f, 0.65f);
+        DrawArc(halo, w * 0.15f, 0.35f, Mathf.Pi - 0.35f, 16, haloColor, 1.6f, true);
+        DrawArc(halo, w * 0.15f, Mathf.Pi + 0.35f, Mathf.Tau - 0.35f, 16, haloColor, 1.6f, true);
+
+        // Пять бледных глаз.
+        Color eye = new(0.82f, 0.84f, 0.70f, 0.90f);
+        float er = Mathf.Max(1.2f, w * 0.020f);
+        DrawCircle(new Vector2(w * 0.50f, h * 0.50f), er * 1.3f, eye);
+        DrawCircle(new Vector2(w * 0.43f, h * 0.56f), er, eye);
+        DrawCircle(new Vector2(w * 0.57f, h * 0.56f), er, eye);
+        DrawCircle(new Vector2(w * 0.46f, h * 0.63f), er, eye);
+        DrawCircle(new Vector2(w * 0.54f, h * 0.63f), er, eye);
+    }
+
     private void DrawPlayerToken(Vector2 s)
     {
         float w = s.X;
@@ -183,7 +361,7 @@ public partial class SilhouetteIcon : Control
 
         // Плечи.
         FillEllipse(new Vector2(w * 0.5f, h * 0.41f), w * 0.25f, h * 0.075f, body);
-        Stroke(new[]
+        Stroke(new Vector2[]
         {
             new Vector2(w * 0.25f, h * 0.41f), new Vector2(w * 0.32f, h * 0.36f),
             new Vector2(w * 0.68f, h * 0.36f), new Vector2(w * 0.75f, h * 0.41f),

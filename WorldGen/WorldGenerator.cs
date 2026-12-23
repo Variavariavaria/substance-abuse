@@ -111,9 +111,16 @@ public static class WorldGenerator
                         continue;
 
                     if (rng.Range(1, 100) <= 40)
-                        floor.RoomEnemies[roomIndex] = CombatCatalog.CreateTestEnemy();
+                        floor.RoomEnemies[roomIndex] = CombatCatalog.PickEnemyForRoom(
+                            i, roomId, (min, max) => rng.Range(min, max));
                 }
             }
+
+            // Боссы в скриптованных комнатах.
+            if (i == 0)
+                floor.RoomEnemies[0] = CombatCatalog.PickEnemyForRoom(0, "Boss_Final", (min, max) => rng.Range(min, max));
+            else if (i == bossFloor)
+                floor.RoomEnemies[0] = CombatCatalog.PickEnemyForRoom(i, "Boss_Mid", (min, max) => rng.Range(min, max));
 
             floors.Add(floor);
         }

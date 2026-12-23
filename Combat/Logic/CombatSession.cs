@@ -17,6 +17,7 @@ public class CombatSession
     private readonly EnemyData _enemyData;
     private bool _started;
     private bool _defenderTurn;
+    private bool _finalPhaseTriggered;
     private ICombatant _currentActor = null!;
 
     public ICombatant Player { get; }
@@ -251,8 +252,26 @@ public class CombatSession
         ApplyEffects(actor, action.SelfEffects, "на себя");
         ApplyEffects(target, action.TargetEffects, "на цель");
 
+        MaybeTriggerFinalPhase();
+
         StateChanged?.Invoke();
         return true;
+    }
+
+    /// <summary>Вторая фаза финального босса: один раз при HP ≤ 50%.</summary>
+    private void MaybeTriggerFinalPhase()
+    {
+        if (_finalPhaseTriggered || _enemyData.EnemyId != "boss_substance") return;
+        if (!Enemy.IsAlive || Enemy.HealthCurrent * 2 > Enemy.HealthMax) return;
+
+        _finalPhaseTriggered = true;
+        AppendLog("Субстанция пробуждается: «Ты почти дома. Останься.»");
+        bool hit = Player.SpendOrTakeMentalDamage(3);
+        AppendLog(hit
+            ? "Ментальное давление: Субстанция наносит 3 мент. урона Игроку."
+            : "Ментальное давление Субстанции поглощено «Самоуверенностью».");
+        Enemy.AddEffect(CombatCatalog.GetEffect("anger"), 1);
+        AppendLog("Субстанция приходит в «Гнев» — её удары становятся вдвое сильнее.");
     }
 
     /// <summary>Цель в строке журнала: «Игроку» для игрока, «цели «Имя»» для противника.</summary>
