@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using SubstanceAbuse.GameCore;
+using SubstanceAbuse.UI;
 namespace SubstanceAbuse.UiElements.MainMenu;
 public partial class MainMenu : Node
 {
@@ -26,6 +27,16 @@ public partial class MainMenu : Node
 		_settingsButton.Pressed += () => Core.Instance.Scenes.LoadSettings();
 		_exitButton.Pressed += () => GetTree().Quit();
 		_meetButton.Pressed += () => Core.Instance.Scenes.LoadDialogue();
+
+		var motes = new DustMotesLayer { Name = "DustMotesLayer", ZIndex = 70 };
+		AddChild(motes);
+		motes.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+		motes.SetDepthFloor(70);
+
+		var atmosphere = new AtmosphereOverlay { Name = "AtmosphereOverlay", ZIndex = 80 };
+		AddChild(atmosphere);
+		atmosphere.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+		atmosphere.SetDepthFloor(70);
 	}
 
 	private void SetupMouseEnteredText(Button button, string textFocusEntered, string textFocusExited)

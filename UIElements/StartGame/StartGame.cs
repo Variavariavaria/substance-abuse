@@ -263,6 +263,20 @@ public partial class StartGame : Control
         footerRow.AddChild(escLabel);
 
         _newGameButton.GrabFocus();
+        AddAtmosphereLayers();
+    }
+
+    private void AddAtmosphereLayers()
+    {
+        var motes = new DustMotesLayer { Name = "DustMotesLayer", ZIndex = 70 };
+        AddChild(motes);
+        motes.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        motes.SetDepthFloor(70);
+
+        var atmosphere = new AtmosphereOverlay { Name = "AtmosphereOverlay", ZIndex = 80 };
+        AddChild(atmosphere);
+        atmosphere.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        atmosphere.SetDepthFloor(70);
     }
 
     private static Button BuildCardButton(string titleText, string captionText, string? extraLine,

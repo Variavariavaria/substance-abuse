@@ -18,6 +18,7 @@ public static class SettingsStorage
     public static int WindowMode { get; private set; } = 0;
 
     public static bool VSync { get; private set; } = true;
+    public static bool AtmosphereEnabled { get; private set; } = true;
     public static bool HasSavedFile { get; private set; }
 
     private static bool _loaded;
@@ -44,8 +45,10 @@ public static class SettingsStorage
                 EffectsVolume = Mathf.Clamp(config.GetValue("audio", "effects", 80f).AsSingle(), 0f, 100f);
                 WindowMode = Mathf.Clamp(config.GetValue("video", "window_mode", 0).AsInt32(), 0, 2);
                 VSync = config.GetValue("video", "vsync", true).AsBool();
+                // Старый settings.cfg без ключа получает атмосферу включённой по умолчанию.
+                AtmosphereEnabled = config.GetValue("video", "atmosphere", true).AsBool();
                 GameLog.Info($"Настройки загружены: звук {MasterVolume:0}/{MusicVolume:0}/{EffectsVolume:0}, " +
-                             $"режим окна {WindowMode}, VSync {VSync}");
+                             $"режим окна {WindowMode}, VSync {VSync}, атмосфера {AtmosphereEnabled}");
             }
             else
             {
@@ -70,11 +73,21 @@ public static class SettingsStorage
         Save();
     }
 
-    public static void SetVideo(int windowMode, bool vsync)
+    public static void SetVideo(int windowMode, bool vsync) => SetVideo(windowMode, vsync, AtmosphereEnabled);
+
+    public static void SetVideo(int windowMode, bool vsync, bool atmosphereEnabled)
     {
         WindowMode = Mathf.Clamp(windowMode, 0, 2);
         VSync = vsync;
+        AtmosphereEnabled = atmosphereEnabled;
         ApplyVideo();
+        Save();
+    }
+
+    public static void SetAtmosphere(bool enabled)
+    {
+        AtmosphereEnabled = enabled;
+        GameLog.Info($"Настройки: атмосферные эффекты {(enabled ? "включены" : "выключены")}");
         Save();
     }
 
@@ -145,6 +158,7 @@ public static class SettingsStorage
             config.SetValue("audio", "effects", EffectsVolume);
             config.SetValue("video", "window_mode", WindowMode);
             config.SetValue("video", "vsync", VSync);
+            config.SetValue("video", "atmosphere", AtmosphereEnabled);
 
             Error err = config.Save(ConfigPath);
             if (err != Error.Ok)

@@ -30,11 +30,20 @@ public partial class SilhouetteIcon : Control
 {
     private SilhouetteKind _kind = SilhouetteKind.ItemMisc;
     private Color _tint = Color.FromHtml("#dedcd0");
+    private float _animTime;
+    private float _hitFlash;
+    private float _hitRecoil;
+    private bool _finalPhase;
 
     public SilhouetteKind Kind
     {
         get => _kind;
-        set { _kind = value; QueueRedraw(); }
+        set
+        {
+            _kind = value;
+            SetProcess(NeedsAnimation(value));
+            QueueRedraw();
+        }
     }
 
     public Color Tint
@@ -42,6 +51,51 @@ public partial class SilhouetteIcon : Control
         get => _tint;
         set { _tint = value; QueueRedraw(); }
     }
+
+    public bool FinalPhaseActive => _finalPhase;
+    public float HitFlashLevel => _hitFlash;
+
+    /// <summary>Короткая светлая вспышка и отдача портрета при попадании.</summary>
+    public void PlayHitReaction()
+    {
+        _hitFlash = 1f;
+        _hitRecoil = 1f;
+        QueueRedraw();
+    }
+
+    /// <summary>Усиливает пульс нимба и глаз Субстанции во второй фазе.</summary>
+    public void SetFinalPhase(bool active)
+    {
+        if (_finalPhase == active) return;
+        _finalPhase = active;
+        QueueRedraw();
+    }
+
+    public override void _Ready()
+    {
+        MouseFilter = MouseFilterEnum.Ignore;
+        SetProcess(NeedsAnimation(_kind));
+    }
+
+    public override void _Process(double delta)
+    {
+        if (!NeedsAnimation(_kind)) return;
+
+        float dt = (float)delta;
+        _animTime += dt;
+        if (_hitFlash > 0f) _hitFlash = Mathf.Max(0f, _hitFlash - dt / 0.28f);
+        if (_hitRecoil > 0f) _hitRecoil = Mathf.Max(0f, _hitRecoil - dt / 0.22f);
+        QueueRedraw();
+    }
+
+    private static bool IsEnemyPortraitKind(SilhouetteKind kind) => kind is
+        SilhouetteKind.EnemyPortrait or SilhouetteKind.EnemyHeavy or SilhouetteKind.EnemyCultist or
+        SilhouetteKind.EnemyHound or SilhouetteKind.EnemyMiniBoss or SilhouetteKind.EnemyFinalBoss;
+
+    private static bool IsPortraitKind(SilhouetteKind kind) =>
+        kind is SilhouetteKind.AvatarPortrait or SilhouetteKind.EntitySilhouette || IsEnemyPortraitKind(kind);
+
+    private static bool NeedsAnimation(SilhouetteKind kind) => IsPortraitKind(kind);
 
     /// <summary>Создаёт иконку с заданным видом, оттенком и размером.</summary>
     public static SilhouetteIcon Create(SilhouetteKind kind, Color? tint = null,
@@ -69,6 +123,20 @@ public partial class SilhouetteIcon : Control
         Vector2 s = Size;
         if (s.X <= 0 || s.Y <= 0) return;
 
+        bool portrait = IsPortraitKind(_kind);
+        if (portrait) DrawPortraitBackdrop(s, _kind);
+
+        if (NeedsAnimation(_kind))
+        {
+            float breathAmp = IsEnemyPortraitKind(_kind) ? 0.012f : _kind == SilhouetteKind.AvatarPortrait ? 0.004f : 0.008f;
+            float speed = IsEnemyPortraitKind(_kind) ? 2.0f : 1.2f;
+            float breath = 1f + Mathf.Sin(_animTime * speed + KindPhase(_kind)) * breathAmp;
+            float scale = breath + _hitFlash * 0.015f;
+            Vector2 pivot = s / 2f;
+            Vector2 offset = pivot - pivot * scale + new Vector2(0f, -_hitRecoil * 2.4f);
+            DrawSetTransform(offset, 0f, new Vector2(scale, scale));
+        }
+
         switch (_kind)
         {
             case SilhouetteKind.AvatarPortrait: DrawAvatarPortrait(s); break;
@@ -89,6 +157,56 @@ public partial class SilhouetteIcon : Control
             case SilhouetteKind.EntitySilhouette: DrawEntitySilhouette(s); break;
             default: DrawItemMisc(s); break;
         }
+
+        if (portrait)
+        {
+            DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
+            if (_hitFlash > 0f)
+                DrawRect(new Rect2(Vector2.Zero, s), new Color(1f, 0.94f, 0.84f, _hitFlash * 0.46f));
+        }
+    }
+
+    private static float KindPhase(SilhouetteKind kind) => kind switch
+    {
+        SilhouetteKind.EnemyHeavy => 1.1f,
+        SilhouetteKind.EnemyCultist => 2.3f,
+        SilhouetteKind.EnemyHound => 3.7f,
+        SilhouetteKind.EnemyMiniBoss => 0.8f,
+        SilhouetteKind.EnemyFinalBoss => 1.9f,
+        _ => 0.4f,
+    };
+
+    /// <summary>Мягкий радиальный градиент и контровой свет на фоне портрета.</summary>
+    private void DrawPortraitBackdrop(Vector2 s, SilhouetteKind kind)
+    {
+        (Color edge, Color inner, Color glow) = kind switch
+        {
+            SilhouetteKind.AvatarPortrait => (Color.FromHtml("#10130e"), Color.FromHtml("#1e241a"), new Color(0.55f, 0.59f, 0.40f, 0.42f)),
+            SilhouetteKind.EnemyHeavy => (Color.FromHtml("#0e1112"), Color.FromHtml("#1a2224"), new Color(0.44f, 0.54f, 0.58f, 0.34f)),
+            SilhouetteKind.EnemyCultist => (Color.FromHtml("#100d12"), Color.FromHtml("#201525"), new Color(0.55f, 0.35f, 0.62f, 0.36f)),
+            SilhouetteKind.EnemyHound => (Color.FromHtml("#110f0d"), Color.FromHtml("#231a14"), new Color(0.55f, 0.40f, 0.28f, 0.34f)),
+            SilhouetteKind.EnemyMiniBoss => (Color.FromHtml("#130b10"), Color.FromHtml("#29131d"), new Color(0.68f, 0.36f, 0.40f, 0.38f)),
+            SilhouetteKind.EnemyFinalBoss => (Color.FromHtml("#090f0d"), Color.FromHtml("#0f2018"), new Color(0.42f, 0.66f, 0.50f, 0.42f)),
+            _ => (Color.FromHtml("#120f0c"), Color.FromHtml("#231712"), new Color(0.64f, 0.30f, 0.24f, 0.36f)),
+        };
+
+        float w = s.X;
+        float h = s.Y;
+        DrawRect(new Rect2(Vector2.Zero, s), edge);
+        Vector2 center = new(w * 0.5f, h * 0.46f);
+        for (int i = 0; i < 7; i++)
+        {
+            float t = i / 6f;
+            float rx = Mathf.Lerp(w * 0.62f, w * 0.14f, t);
+            float ry = Mathf.Lerp(h * 0.62f, h * 0.14f, t);
+            Color c = inner.Lerp(glow, t);
+            c.A = Mathf.Lerp(0.10f, 0.55f, t);
+            FillEllipse(center, rx, ry, c);
+        }
+
+        Color rim = new(glow.R, glow.G, glow.B, 0.30f);
+        DrawArc(center, w * 0.40f, Mathf.Pi * 1.05f, Mathf.Pi * 1.70f, 18, rim, 1.2f, true);
+        DrawArc(center, w * 0.40f, Mathf.Pi * 1.85f, Mathf.Pi * 2.45f, 12, new Color(rim.R, rim.G, rim.B, 0.16f), 1.0f, true);
     }
 
     // ---- Портреты ----
@@ -97,9 +215,6 @@ public partial class SilhouetteIcon : Control
     {
         float w = s.X;
         float h = s.Y;
-
-        DrawRect(new Rect2(Vector2.Zero, s), Color.FromHtml("#171a15"));
-        FillEllipse(new Vector2(w * 0.5f, h * 0.40f), w * 0.47f, h * 0.40f, Color.FromHtml("#20241c"));
 
         // Плечи и плащ.
         Vector2[] coat =
@@ -133,8 +248,6 @@ public partial class SilhouetteIcon : Control
         float w = s.X;
         float h = s.Y;
 
-        DrawRect(new Rect2(Vector2.Zero, s), Color.FromHtml("#161311"));
-        FillEllipse(new Vector2(w * 0.5f, h * 0.42f), w * 0.5f, h * 0.48f, Color.FromHtml("#1e1513"));
         FillEllipse(new Vector2(w * 0.5f, h * 0.955f), w * 0.36f, h * 0.045f, new Color(0, 0, 0, 0.5f));
 
         // Сгорбленная спина и туловище.
@@ -179,7 +292,6 @@ public partial class SilhouetteIcon : Control
     {
         float w = s.X;
         float h = s.Y;
-        DrawRect(new Rect2(Vector2.Zero, s), Color.FromHtml("#141414"));
         FillEllipse(new Vector2(w * 0.5f, h * 0.95f), w * 0.42f, h * 0.05f, new Color(0, 0, 0, 0.55f));
 
         // Широкие плечи и броня.
@@ -205,8 +317,6 @@ public partial class SilhouetteIcon : Control
     {
         float w = s.X;
         float h = s.Y;
-        DrawRect(new Rect2(Vector2.Zero, s), Color.FromHtml("#131113"));
-        FillEllipse(new Vector2(w * 0.5f, h * 0.45f), w * 0.42f, h * 0.42f, Color.FromHtml("#1c161b"));
 
         // Высокий узкий балахон с капюшоном.
         Vector2[] robe =
@@ -233,7 +343,6 @@ public partial class SilhouetteIcon : Control
     {
         float w = s.X;
         float h = s.Y;
-        DrawRect(new Rect2(Vector2.Zero, s), Color.FromHtml("#12110f"));
         FillEllipse(new Vector2(w * 0.5f, h * 0.93f), w * 0.40f, h * 0.045f, new Color(0, 0, 0, 0.6f));
 
         Color fur = Color.FromHtml("#2e241e");
@@ -270,8 +379,6 @@ public partial class SilhouetteIcon : Control
     {
         float w = s.X;
         float h = s.Y;
-        DrawRect(new Rect2(Vector2.Zero, s), Color.FromHtml("#1a1015"));
-        FillEllipse(new Vector2(w * 0.5f, h * 0.5f), w * 0.5f, h * 0.48f, Color.FromHtml("#2a121a"));
         FillEllipse(new Vector2(w * 0.5f, h * 0.95f), w * 0.42f, h * 0.05f, new Color(0, 0, 0, 0.55f));
 
         // Массивная фигура с наплечниками-шипами.
@@ -305,9 +412,8 @@ public partial class SilhouetteIcon : Control
     {
         float w = s.X;
         float h = s.Y;
-        DrawRect(new Rect2(Vector2.Zero, s), Color.FromHtml("#0d1210"));
-        FillEllipse(new Vector2(w * 0.5f, h * 0.55f), w * 0.50f, h * 0.48f, Color.FromHtml("#12201a"));
-        FillEllipse(new Vector2(w * 0.5f, h * 0.60f), w * 0.36f, h * 0.40f, Color.FromHtml("#0b1511"));
+        float pulse = 0.5f + 0.5f * Mathf.Sin(_animTime * 4.2f);
+        float phaseBoost = _finalPhase ? 1f : 0f;
 
         // Размытая масса с щупальцами.
         Color tendril = Color.FromHtml("#233228");
@@ -327,20 +433,43 @@ public partial class SilhouetteIcon : Control
             new(w * 0.60f, h * 0.42f), new(w * 0.68f, h * 0.62f),
         }, Color.FromHtml("#56705a"), 1.6f, false);
 
-        // Надтреснутый нимб.
+        // Надтреснутый нимб: во второй фазе пульсирует ярче и шире.
         Vector2 halo = new(w * 0.5f, h * 0.22f);
-        Color haloColor = new(0.78f, 0.80f, 0.62f, 0.65f);
-        DrawArc(halo, w * 0.15f, 0.35f, Mathf.Pi - 0.35f, 16, haloColor, 1.6f, true);
-        DrawArc(halo, w * 0.15f, Mathf.Pi + 0.35f, Mathf.Tau - 0.35f, 16, haloColor, 1.6f, true);
+        float haloRadius = w * (0.15f + phaseBoost * 0.022f * pulse);
+        float haloAlpha = 0.65f + phaseBoost * (0.14f + 0.16f * pulse);
+        Color haloColor = new(0.78f, 0.80f, 0.62f, haloAlpha);
+        if (phaseBoost > 0f)
+        {
+            float glowAlpha = 0.16f + 0.16f * pulse;
+            DrawArc(halo, haloRadius + w * 0.045f, 0.20f, Mathf.Pi - 0.20f, 16, new Color(0.95f, 0.36f, 0.32f, glowAlpha), 4.2f, true);
+            DrawArc(halo, haloRadius + w * 0.045f, Mathf.Pi + 0.20f, Mathf.Tau - 0.20f, 16, new Color(0.95f, 0.36f, 0.32f, glowAlpha), 4.2f, true);
+        }
+        DrawArc(halo, haloRadius, 0.35f, Mathf.Pi - 0.35f, 16, haloColor, 1.6f + phaseBoost * 0.8f, true);
+        DrawArc(halo, haloRadius, Mathf.Pi + 0.35f, Mathf.Tau - 0.35f, 16, haloColor, 1.6f + phaseBoost * 0.8f, true);
 
-        // Пять бледных глаз.
-        Color eye = new(0.82f, 0.84f, 0.70f, 0.90f);
-        float er = Mathf.Max(1.2f, w * 0.020f);
-        DrawCircle(new Vector2(w * 0.50f, h * 0.50f), er * 1.3f, eye);
-        DrawCircle(new Vector2(w * 0.43f, h * 0.56f), er, eye);
-        DrawCircle(new Vector2(w * 0.57f, h * 0.56f), er, eye);
-        DrawCircle(new Vector2(w * 0.46f, h * 0.63f), er, eye);
-        DrawCircle(new Vector2(w * 0.54f, h * 0.63f), er, eye);
+        // Пять бледных глаз (во второй фазе пульсируют и наливаются красным).
+        float eyePulse = 1f + phaseBoost * 0.20f * pulse;
+        Color eye = new(
+            Mathf.Lerp(0.82f, 1.0f, phaseBoost),
+            Mathf.Lerp(0.84f, 0.46f, phaseBoost),
+            Mathf.Lerp(0.70f, 0.40f, phaseBoost),
+            0.90f);
+        float er = Mathf.Max(1.2f, w * 0.020f) * eyePulse;
+        Vector2[] eyes =
+        {
+            new(w * 0.50f, h * 0.50f),
+            new(w * 0.43f, h * 0.56f),
+            new(w * 0.57f, h * 0.56f),
+            new(w * 0.46f, h * 0.63f),
+            new(w * 0.54f, h * 0.63f),
+        };
+        if (phaseBoost > 0f)
+        {
+            foreach (Vector2 eyePos in eyes)
+                DrawCircle(eyePos, er * 2.2f, new Color(0.95f, 0.30f, 0.26f, 0.16f + 0.14f * pulse));
+        }
+        for (int i = 0; i < eyes.Length; i++)
+            DrawCircle(eyes[i], i == 0 ? er * 1.3f : er, eye);
     }
 
     private void DrawPlayerToken(Vector2 s)

@@ -63,6 +63,17 @@ public partial class DialogueLayout : Control
         }
 
         _choices.Visible = false;
+
+        var motes = new DustMotesLayer { Name = "DustMotesLayer", ZIndex = 70 };
+        AddChild(motes);
+        motes.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        motes.SetDepthFloor(50);
+
+        var atmosphere = new AtmosphereOverlay { Name = "AtmosphereOverlay", ZIndex = 80 };
+        AddChild(atmosphere);
+        atmosphere.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        atmosphere.SetDepthFloor(50);
+
         LayoutOnOpenAsync();
     }
 
