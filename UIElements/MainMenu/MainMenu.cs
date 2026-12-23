@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using SubstanceAbuse.GameCore;
 namespace SubstanceAbuse.UiElements.MainMenu;
 public partial class MainMenu : Node
 {
@@ -21,10 +22,10 @@ public partial class MainMenu : Node
 		//_meetButton.Visible = IsMeetButtonHidden();
 		_meetButtonWrapper.Visible = _meetButton.Visible;
 		_playButton.GrabFocus();
-		_playButton.Pressed += () => GetTree().ChangeSceneToFile("res://UIElements/StartGame/StartGame.tscn");
-		_settingsButton.Pressed += () => GetTree().ChangeSceneToFile("res://UIElements/Settings/Settings.tscn");
+		_playButton.Pressed += () => Core.Instance.Scenes.LoadStartGame();
+		_settingsButton.Pressed += () => Core.Instance.Scenes.LoadSettings();
 		_exitButton.Pressed += () => GetTree().Quit();
-		_meetButton.Pressed += () => GetTree().ChangeSceneToFile("res://UIElements/Dialogue/DialogueLayout.tscn");
+		_meetButton.Pressed += () => Core.Instance.Scenes.LoadDialogue();
 	}
 
 	private void SetupMouseEnteredText(Button button, string textFocusEntered, string textFocusExited)

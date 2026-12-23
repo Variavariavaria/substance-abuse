@@ -22,6 +22,9 @@ public partial class Core : Node
 		AddChild(Random);
 		Random.SetSeed("Dev_Seed_12345");
 
+		// Применяем сохранённые пользователем настройки (безопасно в headless).
+		SettingsStorage.EnsureLoaded();
+
 #if DEBUG
 		// Головной прогон автотестов: godot --headless --path . -- --combat-selftest | --player-selftest
 		string[] args = OS.GetCmdlineUserArgs();

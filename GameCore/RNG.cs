@@ -1,3 +1,4 @@
+#nullable enable
 using Godot;
 using System;
 using System.Collections.Generic;
@@ -9,9 +10,13 @@ public partial class RNG : Node
 {
 	private Godot.RandomNumberGenerator _rng = new Godot.RandomNumberGenerator();
 
+	/// <summary>Строковый сид, которым в последний раз инициализировали генератор.</summary>
+	public string CurrentSeed { get; private set; } = "";
+
 	public void SetSeed(string stringSeed)
 	{
-		byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(stringSeed));
+		CurrentSeed = stringSeed ?? "";
+		byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(CurrentSeed));
 		_rng.Seed = BitConverter.ToUInt64(hash, 0);
 	}
 

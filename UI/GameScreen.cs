@@ -64,6 +64,8 @@ public partial class GameScreen : Control
 		SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 		BuildLayout();
 
+		GameLog.Info($"GameScreen: старт мира с сидом «{Core.Instance.Random.CurrentSeed}»");
+
 		if (_player == null)
 		{
 #if DEBUG
@@ -363,8 +365,7 @@ public partial class GameScreen : Control
 	{
 		try
 		{
-			Core.Instance.State.StateCurrent = GameState.MainMenu;
-			GetTree().ChangeSceneToFile("res://UIElements/MainMenu/MainMenu.tscn");
+			Core.Instance.Scenes.LoadMainMenu();
 		}
 		catch (Exception ex)
 		{
