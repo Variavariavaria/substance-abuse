@@ -56,7 +56,7 @@ public class CombatSession
         _defenderTurn = false;
         _currentActor = Attacker;
 
-        AppendLog($"Бой начался: {Player.Name} против {Enemy.Name}.");
+        AppendLog($"Бой начался: {Player.Name} против врага «{Enemy.Name}».");
         AppendLog($"Первым ходит: {Attacker.Name}.");
         GameLog.Info($"Бой: {Player.Name} vs {Enemy.Name}, первым ходит {Attacker.Name}");
 
@@ -230,7 +230,7 @@ public class CombatSession
             int finalDamage = Math.Max(0, rawDamage - target.ArmorDefence);
 
             target.TakePhysicalDamage(finalDamage, ignoreArmor: true);
-            AppendLog($"{actor.Name} наносит {finalDamage} физ. урона {target.Name} " +
+            AppendLog($"{actor.Name} наносит {finalDamage} физ. урона {TargetLabel(target)} " +
                       $"({target.HealthCurrent}/{target.HealthMax}).");
         }
 
@@ -239,7 +239,7 @@ public class CombatSession
             int mentalDamage = _roll(action.MinMentalDamage, action.MaxMentalDamage);
             bool applied = target.SpendOrTakeMentalDamage(mentalDamage);
             AppendLog(applied
-                ? $"{actor.Name} наносит {mentalDamage} мент. урона {target.Name} " +
+                ? $"{actor.Name} наносит {mentalDamage} мент. урона {TargetLabel(target)} " +
                   $"({target.SanityCurrent}/{target.SanityMax})."
                 : $"{target.Name}: ментальный урон заблокирован «Самоуверенностью».");
         }
@@ -253,6 +253,10 @@ public class CombatSession
         StateChanged?.Invoke();
         return true;
     }
+
+    /// <summary>Цель в строке журнала: «Игроку» для игрока, «цели «Имя»» для противника.</summary>
+    private static string TargetLabel(ICombatant target) =>
+        target is PlayerCombatant ? "Игроку" : $"цели «{target.Name}»";
 
     private void ApplyEffects(ICombatant target, IEnumerable<ActionEffectEntry> entries, string note)
     {

@@ -217,6 +217,31 @@ public partial class FloorView : HBoxContainer
 			float doorX = roomsX + col * ColumnStep + RoomView.RoomWidth;
 			DrawRect(new Rect2(doorX, doorY, RoomGap, 16f), UiStyle.RoomDoorColor);
 		}
+
+		DrawStairShaft();
+	}
+
+	private void DrawStairShaft()
+	{
+		// Сквозные направляющие шахты: две тонкие стойки по краям лестничной клетки,
+		// выступающие за этаж на половину межэтажного зазора.
+		if (_roomsArea == null) return;
+
+		float roomsX = FloorLabelWidth + LabelGap;
+		const float overhang = 4f;
+		float shaftHeight = FloorHeight + overhang * 2f;
+
+		foreach (RoomView room in RoomViews)
+		{
+			if (!room.Visible || !room.IsStairs) continue;
+			if (room.Size.X > RoomView.RoomWidth + 1f) continue;
+
+			float x = roomsX + room.Position.X;
+			float w = room.Size.X;
+
+			DrawRect(new Rect2(x + 2f, -overhang, 2f, shaftHeight), UiStyle.RoomStairRailColor);
+			DrawRect(new Rect2(x + w - 4f, -overhang, 2f, shaftHeight), UiStyle.RoomStairRailColor);
+		}
 	}
 
 	private bool HasVisibleRoomInColumn(int column)

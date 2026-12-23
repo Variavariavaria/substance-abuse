@@ -53,8 +53,8 @@ public static class UiStyle
 	public static readonly Color SanityBarBackground = Color.FromHtml("#141524");
 	public static readonly Color SanityBarBorder = Color.FromHtml("#2f3152");
 	public static readonly Color XpColor = Color.FromHtml("#a08d4b");
-	public static readonly Color XpBarBackground = Color.FromHtml("#191811");
-	public static readonly Color XpBarBorder = Color.FromHtml("#3b3620");
+	public static readonly Color XpBarBackground = Color.FromHtml("#1c1a12");
+	public static readonly Color XpBarBorder = Color.FromHtml("#544e30");
 	public static readonly Color BarBackground = Color.FromHtml("#1a1c17");
 
 	// ---- Вкладки и старые имена (совместимость) ----
@@ -75,6 +75,7 @@ public static class UiStyle
 	public static readonly Color RoomDoorColor = Color.FromHtml("#2f332a");
 	public static readonly Color RoomSlabColor = Color.FromHtml("#262922");
 	public static readonly Color RoomStairGlyph = Color.FromHtml("#7d8c99");
+	public static readonly Color RoomStairRailColor = Color.FromHtml("#3f464d");
 	public static readonly Color RoomEnemyBadgeBackground = Color.FromHtml("#381414");
 	public static readonly Color RoomEnemyBadgeText = Color.FromHtml("#d17373");
 	public static readonly Color RoomStairBackground = Color.FromHtml("#1a1d20");
@@ -419,6 +420,7 @@ public static class UiStyle
 		public const string FirstTurn = "Первый ход";
 		public const string JournalTitle = "Журнал боя";
 		public const string ActionsTitle = "Действия";
+		public const string ActionsTitleEnemyTurn = "Действия (ход противника…)";
 		public const string BattleSuffix = "Бой";
 
 		public const string DedicationTooltip = "Dedication / Самоотдача: +0.15 к модификатору урона";

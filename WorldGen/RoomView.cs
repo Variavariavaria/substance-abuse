@@ -62,14 +62,14 @@ public partial class RoomView : PanelContainer
 			Texture = texture,
 			ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
 			StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
-			Modulate = new Color(0.62f, 0.65f, 0.56f, 0.7f),
+			Modulate = new Color(0.80f, 0.82f, 0.73f, 0.85f),
 			MouseFilter = MouseFilterEnum.Ignore,
 		};
 		AddChild(background);
 
 		_scrim = new ColorRect
 		{
-			Color = new Color(0.06f, 0.07f, 0.055f, 0.58f),
+			Color = new Color(0.06f, 0.07f, 0.055f, 0.40f),
 			MouseFilter = MouseFilterEnum.Ignore,
 		};
 		AddChild(_scrim);
@@ -193,8 +193,8 @@ public partial class RoomView : PanelContainer
 		if (_scrim != null)
 		{
 			_scrim.Color = HasEnemy
-				? new Color(0.13f, 0.055f, 0.055f, 0.64f)
-				: new Color(0.06f, 0.07f, 0.055f, 0.58f);
+				? new Color(0.15f, 0.055f, 0.055f, 0.46f)
+				: new Color(0.06f, 0.07f, 0.055f, 0.40f);
 		}
 	}
 
@@ -267,7 +267,8 @@ public partial class RoomView : PanelContainer
 	// Позиция маркера игрока: левый нижний угол комнаты, с отступом от краёв и заголовка.
 	public Vector2 GetPlayerSpawnPosition()
 	{
-		float x = IsBase ? 14f : 6f;
+		// В базе (широкая комната) жетон сдвинут правее, на чистый участок пола мимо столба текстуры.
+		float x = IsBase ? 108f : 6f;
 		float y = Mathf.Max(4f, Size.Y - 38f);
 		return new Vector2(x, y);
 	}

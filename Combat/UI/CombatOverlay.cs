@@ -127,26 +127,37 @@ public partial class CombatOverlay : Control
         }
 
         var margin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
-        margin.AddThemeConstantOverride("margin_left", 16);
-        margin.AddThemeConstantOverride("margin_right", 16);
-        margin.AddThemeConstantOverride("margin_top", 12);
-        margin.AddThemeConstantOverride("margin_bottom", 12);
+        margin.AddThemeConstantOverride("margin_left", 14);
+        margin.AddThemeConstantOverride("margin_right", 14);
+        margin.AddThemeConstantOverride("margin_top", 8);
+        margin.AddThemeConstantOverride("margin_bottom", 8);
         AddChild(margin);
         margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+        // Прокрутка-страховка: при длинных списках действий/эффектов нижний ряд не обрезается.
+        var scroll = new ScrollContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            VerticalScrollMode = ScrollContainer.ScrollMode.Auto,
+        };
+        scroll.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+        margin.AddChild(scroll);
 
         var root = new VBoxContainer
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
         };
-        root.AddThemeConstantOverride("separation", 8);
-        margin.AddChild(root);
+        root.AddThemeConstantOverride("separation", 6);
+        scroll.AddChild(root);
 
         root.AddChild(BuildHeaderRow());
         root.AddChild(BuildEnemyCard());
-        root.AddChild(UiStyle.SectionHeader(UiStyle.Text.JournalTitle));
+        root.AddChild(SectionTitle(UiStyle.Text.JournalTitle));
         root.AddChild(BuildJournal());
-        _actionsTitle = UiStyle.SectionHeader(UiStyle.Text.ActionsTitle);
+        _actionsTitle = SectionTitle(UiStyle.Text.ActionsTitle);
         root.AddChild(_actionsTitle);
 
         _actionsPanel = new GridContainer
@@ -154,8 +165,8 @@ public partial class CombatOverlay : Control
             Columns = 2,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
         };
-        _actionsPanel.AddThemeConstantOverride("h_separation", 10);
-        _actionsPanel.AddThemeConstantOverride("v_separation", 10);
+        _actionsPanel.AddThemeConstantOverride("h_separation", 8);
+        _actionsPanel.AddThemeConstantOverride("v_separation", 5);
         root.AddChild(_actionsPanel);
 
         _resultCard = new PanelContainer
@@ -199,10 +210,21 @@ public partial class CombatOverlay : Control
         resultButtons.AddChild(_menuButton);
     }
 
+    private static Label SectionTitle(string text)
+    {
+        var label = UiStyle.SectionHeader(text);
+        label.AddThemeFontSizeOverride("font_size", 12);
+        return label;
+    }
+
     private Control BuildHeaderRow()
     {
+        var holder = new MarginContainer();
+        holder.AddThemeConstantOverride("margin_right", 6);
+
         var row = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        row.AddThemeConstantOverride("separation", 8);
+        row.AddThemeConstantOverride("separation", 10);
+        holder.AddChild(row);
 
         _header = UiStyle.Header("БОЙ · Раунд 1");
         _header.AddThemeFontSizeOverride("font_size", 18);
@@ -224,14 +246,14 @@ public partial class CombatOverlay : Control
         _turnLabel.CustomMinimumSize = new Vector2(124, 0);
         row.AddChild(_turnLabel);
 
-        return row;
+        return holder;
     }
 
     private Control BuildEnemyCard()
     {
         var card = new PanelContainer();
         card.AddThemeStyleboxOverride("panel",
-            UiStyle.CreateCardStyle(UiStyle.CardBackground, UiStyle.BorderDanger, 8, 6));
+            UiStyle.CreateCardStyle(UiStyle.CardBackground, UiStyle.BorderDanger, 8, 4));
 
         var body = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         body.AddThemeConstantOverride("separation", 8);
@@ -248,21 +270,21 @@ public partial class CombatOverlay : Control
         body.AddChild(stripe);
 
         var content = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        content.AddThemeConstantOverride("separation", 4);
+        content.AddThemeConstantOverride("separation", 2);
         body.AddChild(content);
 
         var top = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        top.AddThemeConstantOverride("separation", 10);
+        top.AddThemeConstantOverride("separation", 12);
         content.AddChild(top);
 
         var portraitFrame = new PanelContainer { SizeFlagsVertical = SizeFlags.ShrinkBegin };
         portraitFrame.AddThemeStyleboxOverride("panel",
             UiStyle.CreateCardStyle(UiStyle.CardBackgroundSunken, UiStyle.BorderSubtle, 2, 2));
         top.AddChild(portraitFrame);
-        portraitFrame.AddChild(SilhouetteIcon.Create(SilhouetteKind.EnemyPortrait, null, 76, 88));
+        portraitFrame.AddChild(SilhouetteIcon.Create(SilhouetteKind.EnemyPortrait, null, 64, 74));
 
         var info = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        info.AddThemeConstantOverride("separation", 3);
+        info.AddThemeConstantOverride("separation", 2);
         top.AddChild(info);
 
         var titleRow = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -312,7 +334,7 @@ public partial class CombatOverlay : Control
         row.AddChild(caption);
 
         (Control holder, ProgressBar bar, Label value) =
-            UiStyle.CreateStatBar(color, 18, background, border);
+            UiStyle.CreateStatBar(color, 16, background, border);
         holder.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         row.AddChild(holder);
 
@@ -325,7 +347,7 @@ public partial class CombatOverlay : Control
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            SizeFlagsStretchRatio = 1.0f,
+            CustomMinimumSize = new Vector2(0, 125),
         };
         frame.AddThemeStyleboxOverride("panel",
             UiStyle.CreateCardStyle(UiStyle.CardBackgroundSunken, UiStyle.BorderSubtle, 10, 6));
@@ -338,7 +360,6 @@ public partial class CombatOverlay : Control
             FitContent = false,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0, 44),
         };
         _journal.AddThemeFontSizeOverride("normal_font_size", 14);
         _journal.AddThemeColorOverride("default_color", Color.FromHtml(ColorNeutral));
@@ -451,17 +472,23 @@ public partial class CombatOverlay : Control
 
         if (_session == null) return;
 
-        bool show = _session.Outcome == CombatOutcome.InProgress && _session.WaitingForPlayerInput;
-        _actionsPanel.Visible = show;
-        _actionsTitle.Visible = show;
-        if (!show) return;
+        // Сетка действий остаётся на месте во время хода противника, но кнопки гаснут —
+        // верстка не «прыгает», и на экране нет пустой дыры.
+        bool inProgress = _session.Outcome == CombatOutcome.InProgress;
+        bool playerTurn = inProgress && _session.WaitingForPlayerInput;
+
+        _actionsPanel.Visible = inProgress;
+        _actionsTitle.Visible = inProgress;
+        if (!inProgress) return;
+
+        _actionsTitle.Text = playerTurn ? UiStyle.Text.ActionsTitle : UiStyle.Text.ActionsTitleEnemyTurn;
 
         foreach (ActionData action in _session.Player.AvailableActions)
         {
-            bool usable = CanUse(action);
+            bool usable = playerTurn && CanUse(action);
             var button = new Button
             {
-                CustomMinimumSize = new Vector2(0, 58),
+                CustomMinimumSize = new Vector2(0, 46),
                 SizeFlagsHorizontal = SizeFlags.ExpandFill,
                 TooltipText = $"{action.Description}\nКатегория: {CombatCatalog.CategoryName(action.Category)}",
                 Disabled = !usable,
@@ -470,10 +497,10 @@ public partial class CombatOverlay : Control
                 action.Category == ActionCategory.Special ? UiStyle.BorderAccent : null);
 
             var content = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
-            content.AddThemeConstantOverride("margin_left", 10);
-            content.AddThemeConstantOverride("margin_right", 10);
-            content.AddThemeConstantOverride("margin_top", 4);
-            content.AddThemeConstantOverride("margin_bottom", 4);
+            content.AddThemeConstantOverride("margin_left", 8);
+            content.AddThemeConstantOverride("margin_right", 8);
+            content.AddThemeConstantOverride("margin_top", 3);
+            content.AddThemeConstantOverride("margin_bottom", 3);
             button.AddChild(content);
             content.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 

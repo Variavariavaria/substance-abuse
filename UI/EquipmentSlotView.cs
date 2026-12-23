@@ -50,6 +50,7 @@ public partial class EquipmentSlotView : PanelContainer
         _row.AddChild(_details);
 
         _unequip.Text = UiStyle.Text.Unequip;
+        _unequip.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         UiStyle.ApplyCompactButtonTheme(_unequip);
         _unequip.Pressed += OnUnequipPressed;
         _row.AddChild(_unequip);
