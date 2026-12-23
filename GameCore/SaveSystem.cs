@@ -115,6 +115,8 @@ public static class SaveSystem
                 return false;
             }
 
+            parsed.RunStats ??= new RunStatsSaveData();
+
             data = parsed;
             GameLog.Info($"SaveSystem.TryLoad: загружено сохранение, этаж {parsed.Position.FloorNumber}, " +
                          $"уровень {parsed.Player.Level}");
@@ -182,6 +184,8 @@ public static class SaveSystem
             Version = CurrentVersion,
             SavedAtUtc = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture),
             WorldSeed = worldSeed ?? Core.Instance?.Random.CurrentSeed ?? "",
+            Difficulty = RunSession.Difficulty,
+            RunStats = CaptureRunStats(RunSession.Stats),
         };
 
         if (player != null) data.Player = CapturePlayer(player);
@@ -211,14 +215,32 @@ public static class SaveSystem
             StaminaMax = player.StaminaMax,
             SanityCurrent = player.SanityPointsCurrent,
             SanityMax = player.SanityPointsMax,
+            Tokens = player.Tokens,
             WeaponItemId = player.Weapon?.ItemID,
             ArmorItemId = player.Armor?.ItemID,
             InventoryItemIds = player.Inventory.Select(i => i.ItemID).ToList(),
+            ActionIds = player.LearnedActions.Select(a => a.ActionId).ToList(),
             Effects = player.ActiveEffects
                 .Select(e => new EffectSaveData { EffectId = e.Data.EffectId, Stacks = e.Stacks })
                 .ToList(),
         };
         return save;
+    }
+
+    private static RunStatsSaveData CaptureRunStats(RunStats? stats)
+    {
+        RunStats s = stats ?? new RunStats();
+        return new RunStatsSaveData
+        {
+            FloorsReached = s.FloorsReached,
+            RoomsVisited = s.RoomsVisited,
+            EnemiesDefeated = s.EnemiesDefeated,
+            MiniBossDefeated = s.MiniBossDefeated,
+            BossDefeated = s.BossDefeated,
+            NotesFound = s.NotesFound,
+            ItemsCrafted = s.ItemsCrafted,
+            TokensEarned = s.TokensEarned,
+        };
     }
 
     private static NotebookSaveData CaptureNotebook(NotebookData notebook) => new()
@@ -248,6 +270,17 @@ public static class SaveSystem
 
         foreach (FloorData floor in floors)
         {
+            foreach (KeyValuePair<int, TraderData> pair in floor.RoomTraders)
+            {
+                diff.Traders.Add(new TraderStockSaveData
+                {
+                    TraderId = pair.Value.TraderId,
+                    FloorNumber = floor.FloorNumber,
+                    RoomIndex = pair.Key,
+                    RemainingStockIds = pair.Value.StockItemIds.ToList(),
+                });
+            }
+
             foreach (KeyValuePair<int, List<ContainerData>> pair in floor.RoomContainers)
             {
                 for (int i = 0; i < pair.Value.Count; i++)
@@ -287,7 +320,9 @@ public static class SaveSystem
                 p.HealthCurrent, p.HealthMax, p.StaminaCurrent, p.StaminaMax,
                 p.SanityCurrent, p.SanityMax,
                 p.InventoryItemIds ?? new List<string>(), p.WeaponItemId, p.ArmorItemId,
-                (p.Effects ?? new List<EffectSaveData>()).Select(e => (e.EffectId, e.Stacks)));
+                (p.Effects ?? new List<EffectSaveData>()).Select(e => (e.EffectId, e.Stacks)),
+                p.Tokens,
+                p.ActionIds);
 
             NotebookSaveData n = data.Notebook;
             var notes = new List<NoteData>();
@@ -303,6 +338,25 @@ public static class SaveSystem
         {
             GameLog.Error(ex, nameof(ApplyToPlayer));
         }
+    }
+
+    /// <summary>Применяет сложность и статистику забега из сохранения.</summary>
+    public static void ApplyRunMeta(SaveData? data)
+    {
+        if (data == null) return;
+        RunSession.Difficulty = data.Difficulty;
+        RunStatsSaveData s = data.RunStats ?? new RunStatsSaveData();
+        RunSession.Stats = new RunStats
+        {
+            FloorsReached = s.FloorsReached,
+            RoomsVisited = s.RoomsVisited,
+            EnemiesDefeated = s.EnemiesDefeated,
+            MiniBossDefeated = s.MiniBossDefeated,
+            BossDefeated = s.BossDefeated,
+            NotesFound = s.NotesFound,
+            ItemsCrafted = s.ItemsCrafted,
+            TokensEarned = s.TokensEarned,
+        };
     }
 
     public static BaseState BuildBaseState(BaseSaveData? save)
@@ -371,6 +425,18 @@ public static class SaveSystem
                 {
                     ItemData? item = ItemCatalog.ById(itemId);
                     if (item != null) container.Items.Add(item);
+                }
+            }
+
+            foreach (TraderStockSaveData ts in diff.Traders ?? new List<TraderStockSaveData>())
+            {
+                if (!byFloor.TryGetValue(ts.FloorNumber, out FloorData? floor)) continue;
+                if (!floor.RoomTraders.TryGetValue(ts.RoomIndex, out TraderData? trader)) continue;
+
+                trader.StockItemIds.Clear();
+                foreach (string itemId in ts.RemainingStockIds ?? new List<string>())
+                {
+                    if (ItemCatalog.Exists(itemId)) trader.StockItemIds.Add(itemId);
                 }
             }
         }

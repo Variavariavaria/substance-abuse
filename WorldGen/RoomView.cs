@@ -21,7 +21,12 @@ public partial class RoomView : PanelContainer
 	public string RoomId { get; private set; } = "";
 	public EnemyData? Enemy { get; private set; }
 	public bool HasEnemy => Enemy != null;
+	public TraderData? Trader { get; private set; }
+	public bool HasTrader => Trader != null;
 	public bool IsPlayerCurrent { get; private set; }
+
+	private PanelContainer? _traderBadge;
+	private Label? _traderLabel;
 
 	public bool IsBase => RoomId == "PlayerBase_Center";
 	public bool IsSystems => RoomId.StartsWith("Systems_");
@@ -135,6 +140,21 @@ public partial class RoomView : PanelContainer
 		_enemyLabel.AddThemeColorOverride("font_color", UiStyle.RoomEnemyBadgeText);
 		_enemyBadge.AddChild(_enemyLabel);
 
+		_traderBadge = new PanelContainer { Visible = false, MouseFilter = MouseFilterEnum.Ignore };
+		_traderBadge.AddThemeStyleboxOverride("panel",
+			UiStyle.CreateCardStyle(UiStyle.BuffBackground, UiStyle.BorderAccent, 4, 1, 2));
+		box.AddChild(_traderBadge);
+
+		_traderLabel = new Label
+		{
+			Text = "⚖ Торговец",
+			HorizontalAlignment = HorizontalAlignment.Center,
+			MouseFilter = MouseFilterEnum.Ignore,
+		};
+		_traderLabel.AddThemeFontSizeOverride("font_size", 10);
+		_traderLabel.AddThemeColorOverride("font_color", UiStyle.BuffText);
+		_traderBadge.AddChild(_traderLabel);
+
 		// Слой для маркера контейнеров в правом верхнем углу комнаты.
 		_containerLayer = new Control { MouseFilter = MouseFilterEnum.Ignore };
 		AddChild(_containerLayer);
@@ -189,7 +209,8 @@ public partial class RoomView : PanelContainer
 		_containerBadge.ResetSize();
 		Vector2 min = _containerBadge.GetCombinedMinimumSize();
 		_containerBadge.Size = min;
-		_containerBadge.Position = new Vector2(Mathf.Max(0f, _containerLayer.Size.X - min.X - 4f), 4f);
+		// Внутрь от рамки, чтобы не касаться золотой обводки текущей комнаты (2 px).
+		_containerBadge.Position = new Vector2(Mathf.Max(0f, _containerLayer.Size.X - min.X - 7f), 7f);
 	}
 
 	public void Setup(string roomId, int floorNumber, int roomIndex)
@@ -225,6 +246,14 @@ public partial class RoomView : PanelContainer
 		ApplyVisualState();
 	}
 
+	/// <summary>Показывает или убирает торговца в комнате.</summary>
+	public void SetTrader(TraderData? trader)
+	{
+		Trader = trader;
+		ApplyLabel();
+		ApplyVisualState();
+	}
+
 	/// <summary>Подсветка комнаты, в которой сейчас стоит игрок.</summary>
 	public void SetPlayerCurrent(bool isCurrent)
 	{
@@ -249,10 +278,13 @@ public partial class RoomView : PanelContainer
 			_enemyLabel.Text = HasEnemy ? $"☠ {Enemy!.EnemyName}" : "";
 		}
 
+		if (_traderBadge != null)
+			_traderBadge.Visible = HasTrader;
+
 		if (_scrim != null)
 		{
 			_scrim.Color = HasEnemy
-				? new Color(0.15f, 0.055f, 0.055f, 0.46f)
+				? new Color(0.15f, 0.055f, 0.055f, IsBoss ? 0.58f : 0.46f)
 				: new Color(0.06f, 0.07f, 0.055f, 0.40f);
 		}
 	}
@@ -282,9 +314,19 @@ public partial class RoomView : PanelContainer
 			border = UiStyle.RoomBossBorder;
 		}
 
-		if (HasEnemy) border = UiStyle.BorderDanger;
+		if (IsBoss && HasEnemy)
+		{
+			border = UiStyle.RoomBossBorder;
+			background = Color.FromHtml("#1d121a");
+		}
+		else if (HasEnemy)
+		{
+			border = UiStyle.BorderDanger;
+		}
 
-		int width = 1;
+		if (HasTrader && !HasEnemy) border = Color.FromHtml("#b08a3e");
+
+		int width = IsBoss && HasEnemy ? 2 : 1;
 		if (IsPlayerCurrent)
 		{
 			border = UiStyle.BorderAccent;

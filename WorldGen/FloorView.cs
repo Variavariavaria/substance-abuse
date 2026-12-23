@@ -125,6 +125,9 @@ public partial class FloorView : HBoxContainer
 			if (data.RoomContainers.TryGetValue(roomIndex, out List<ContainerData>? containers))
 				roomInstance.SetContainers(containers);
 
+			if (data.RoomTraders.TryGetValue(roomIndex, out TraderData? trader))
+				roomInstance.SetTrader(trader);
+
 			RoomViews.Add(roomInstance);
 
 			roomInstance.Position = new Vector2(x, 0f);

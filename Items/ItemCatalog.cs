@@ -22,6 +22,28 @@ public static class ItemCatalog
     public static bool Exists(string? itemId) =>
         !string.IsNullOrWhiteSpace(itemId) && Factories.ContainsKey(itemId);
 
+    /// <summary>Детерминированная оценка стоимости предмета в жетонах торговца.</summary>
+    public static int GetItemValue(ItemData? item)
+    {
+        if (item == null) return 0;
+        return item switch
+        {
+            WeaponData weapon => 8 + weapon.Rarity * 6 + weapon.MinDamage + weapon.MaxDamage,
+            ArmorData armor => 8 + armor.Rarity * 6 + armor.DefenceMod * 3,
+            ConsumableData => 5 + item.Rarity * 4,
+            _ => item.ItemID switch
+            {
+                "val_resident_token" => 12,
+                "jewel_gold_ring" => 40,
+                _ => item.Category == ItemCategory.Valuable ? 10 + item.Rarity * 6 : 2 + item.Rarity * 3,
+            },
+        };
+    }
+
+    /// <summary>Цена продажи торговцу (~60% от номинала, минимум 1 жетон).</summary>
+    public static int GetSellValue(ItemData? item) =>
+        Math.Max(1, (int)Math.Round(GetItemValue(item) * 0.6f));
+
     private static Dictionary<string, string>? _displayNames;
 
     /// <summary>Название предмета по ID без создания новых экземпляров (неизвестный ID возвращается как есть).</summary>

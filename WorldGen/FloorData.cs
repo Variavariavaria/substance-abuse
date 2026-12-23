@@ -16,4 +16,7 @@ public class FloorData
 
     /// <summary>Контейнеры с лутом по индексу комнаты (заполняется LootWorldPopulator).</summary>
     public Dictionary<int, List<ContainerData>> RoomContainers { get; set; } = new();
+
+    /// <summary>Торговцы по индексу мирной комнаты.</summary>
+    public Dictionary<int, TraderData> RoomTraders { get; set; } = new();
 }
