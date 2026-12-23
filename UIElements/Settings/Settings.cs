@@ -48,6 +48,7 @@ public partial class Settings : Control
 		_vsyncCheck = GetNodeOrNull<CheckButton>("%VSyncCheck");
 		BuildAtmosphereToggle();
 
+		_settingsTabStyle();
 		_audioTab.Pressed += () => ShowSection(SettingsSection.Audio);
 		_videoTab.Pressed += () => ShowSection(SettingsSection.Video);
 		_controlsTab.Pressed += () => ShowSection(SettingsSection.Controls);
@@ -73,7 +74,6 @@ public partial class Settings : Control
 		BuildControlsTable();
 		ShowSection(SettingsSection.Audio);
 		UpdateVolumeLabels();
-		_audioTab.GrabFocus();
 	}
 
 	public override void _UnhandledInput(InputEvent @event)
@@ -107,10 +107,24 @@ public partial class Settings : Control
 		GameLog.Info($"Настройки: режим окна {SettingsStorage.WindowMode}, VSync {SettingsStorage.VSync}");
 	}
 
+	/// <summary>Золотая рамка остаётся только у нажатой (активной) вкладки: фокусная обводка отключена.</summary>
+	private void _settingsTabStyle()
+	{
+		foreach (Button tab in new[] { _audioTab, _videoTab, _controlsTab })
+		{
+			tab.FocusMode = FocusModeEnum.None;
+			tab.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+		}
+	}
+
 	private void BuildAtmosphereToggle()
 	{
 		GridContainer? grid = _videoPanel.GetNodeOrNull<GridContainer>("VideoGrid");
 		if (grid == null) return;
+
+		// Плотнее по вертикали, чтобы 8-я строка не упиралась в нижнюю границу рамки.
+		_videoPanel.AddThemeConstantOverride("separation", 8);
+		grid.AddThemeConstantOverride("v_separation", 6);
 
 		var label = new Label
 		{
@@ -144,6 +158,11 @@ public partial class Settings : Control
 		_audioTab.ButtonPressed = section == SettingsSection.Audio;
 		_videoTab.ButtonPressed = section == SettingsSection.Video;
 		_controlsTab.ButtonPressed = section == SettingsSection.Controls;
+		// Ни одна вкладка не удерживает клавиатурный фокус — рамка только у активной.
+		foreach (Button tab in new[] { _audioTab, _videoTab, _controlsTab })
+		{
+			if (tab.HasFocus()) tab.ReleaseFocus();
+		}
 	}
 
 	private void UpdateVolumeLabels()

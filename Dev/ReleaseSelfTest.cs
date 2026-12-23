@@ -102,9 +102,9 @@ public static class ReleaseSelfTest
                                  panel.BaseButton.Text == "На базу (100)" &&
                                  !panel.BaseButton.Disabled;
             bool hasCheckpoints = panel != null && panel.HasAnyCheckpoints &&
-                                  panel.FloorButtons.Any(b => b.Text.Contains("Этаж 90", StringComparison.Ordinal)) &&
-                                  panel.FloorButtons.Any(b => b.Text.Contains("Этаж 70", StringComparison.Ordinal)) &&
-                                  panel.FloorButtons.All(b => !b.Disabled);
+                                  panel.FloorButtons.Any(b => b.Text == "Вы здесь (80)" && b.Disabled) &&
+                                  panel.FloorButtons.Any(b => b.Text.Contains("Этаж 90", StringComparison.Ordinal) && !b.Disabled) &&
+                                  panel.FloorButtons.Any(b => b.Text.Contains("Этаж 70", StringComparison.Ordinal) && !b.Disabled);
             Check("Лифт: ElevatorPanel открыт вне 100-го, активна кнопка «На базу (100)» и чекпоинты",
                 screen.HasElevatorOpen && panel != null && hasBaseButton && hasCheckpoints);
 

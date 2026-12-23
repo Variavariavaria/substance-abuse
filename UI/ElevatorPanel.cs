@@ -178,14 +178,20 @@ public partial class ElevatorPanel : Control
         {
             int targetFloor = floor;
             int level = ElevatorLevel;
-            string label = floor == 0 ? "Этаж 0 · Финал" : $"Этаж {floor}";
+            string label = floor == CurrentFloor
+                ? $"Вы здесь ({floor})"
+                : floor == 0 ? "Этаж 0 · Финал" : $"Этаж {floor}";
+            bool current = floor == CurrentFloor;
             var button = new Button
             {
                 Text = label,
                 CustomMinimumSize = new Vector2(96, 30),
-                TooltipText = floor == 0
-                    ? "Лифт: нулевой этаж (финальный босс)"
-                    : $"Лифт: перейти на этаж {floor} (ур. лифта {level})",
+                Disabled = current,
+                TooltipText = current
+                    ? $"Вы уже на этом этаже ({floor})"
+                    : floor == 0
+                        ? "Лифт: нулевой этаж (финальный босс)"
+                        : $"Лифт: перейти на этаж {floor} (ур. лифта {level})",
             };
             button.AddThemeFontSizeOverride("font_size", 13);
             UiStyle.ApplyButtonTheme(button);
