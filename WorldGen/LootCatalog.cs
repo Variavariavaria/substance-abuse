@@ -83,6 +83,7 @@ public static class LootCatalog
         [LootProfile.Kitchen] = new[]
         {
             "food_canned_meat", "food_murky_water", "food_dry_ration",
+            "food_clean_water", "food_hot_soup",
             "comp_alcohol_flask", "comp_rag", "med_bandage",
         },
         [LootProfile.Industrial] = new[]

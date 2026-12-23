@@ -19,6 +19,18 @@ public static class CombatCatalog
     public static ActionData GetAction(string actionId) =>
         AllActions.First(a => a.ActionId == actionId);
 
+    /// <summary>Поиск эффекта по ID без исключения (для загрузки сохранений).</summary>
+    public static EffectData? TryGetEffect(string? effectId) =>
+        string.IsNullOrWhiteSpace(effectId)
+            ? null
+            : AllEffects.FirstOrDefault(e => e.EffectId == effectId);
+
+    /// <summary>Поиск действия по ID без исключения.</summary>
+    public static ActionData? TryGetAction(string? actionId) =>
+        string.IsNullOrWhiteSpace(actionId)
+            ? null
+            : AllActions.FirstOrDefault(a => a.ActionId == actionId);
+
     public static EnemyData CreateTestEnemy()
     {
         var actions = new Godot.Collections.Array<ActionData>

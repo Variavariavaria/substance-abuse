@@ -240,6 +240,10 @@ public class PlayerData
 	});
 
 	// ---- Инвентарь ----
+	/// <summary>Количество предметов с данным ItemID в инвентаре.</summary>
+	public int CountItem(string? itemId) =>
+		string.IsNullOrEmpty(itemId) ? 0 : _inventory.Count(i => i.ItemID == itemId);
+
 	public bool AddItem(ItemData? item) => Safe(() =>
 	{
 		if (item == null)
@@ -470,6 +474,27 @@ public class PlayerData
 		EffectsChanged?.Invoke();
 	}
 
+	// ---- Снятие негативных эффектов (отдых на базе) ----
+	private static readonly string[] NegativeEffectIds =
+	{
+		"burn_wound", "burning", "exhaustion", "knocked_down", "anger", "fleeing",
+	};
+
+	/// <summary>Снимает негативные боевые эффекты и зажимает ресурсы к эффективным максимумам.</summary>
+	public bool ClearNegativeEffects() => Safe(() =>
+	{
+		bool removed = false;
+		foreach (string id in NegativeEffectIds)
+			removed |= _effects.RemoveAll(e => e.Data.EffectId == id) > 0;
+
+		if (!removed) return false;
+
+		ClampToEffectiveMax();
+		GameLog.Info("Сняты негативные эффекты");
+		EffectsChanged?.Invoke();
+		return true;
+	});
+
 	public int GetEffectStacks(string effectId) =>
 		_effects.FirstOrDefault(e => e.Data.EffectId == effectId)?.Stacks ?? 0;
 
@@ -479,6 +504,73 @@ public class PlayerData
 	{
 		HealthPointsCurrent = Math.Clamp(HealthPointsCurrent, 0, EffectiveHealthMax);
 		StaminaCurrent = Math.Clamp(StaminaCurrent, 0, EffectiveStaminaMax);
+	}
+
+	/// <summary>Точное восстановление состояния из JSON-сохранения (один раз шлёт события UI).</summary>
+	public void RestoreFromSave(
+		int xp, int xpToLevelUp, int level, int upgradePoints,
+		int dedication, int aspiration, int negotiation, int reservation, double damageMod,
+		int healthCurrent, int healthMax, int staminaCurrent, int staminaMax,
+		int sanityCurrent, int sanityMax,
+		IEnumerable<string>? inventoryItemIds, string? weaponItemId, string? armorItemId,
+		IEnumerable<(string effectId, int stacks)>? effects)
+	{
+		try
+		{
+			XP = Math.Max(0, xp);
+			XPtoLVLup = Math.Max(1, xpToLevelUp);
+			Level = Math.Max(1, level);
+			UpgradePoints = Math.Max(0, upgradePoints);
+			Dedication = Math.Max(0, dedication);
+			Aspiration = Math.Max(0, aspiration);
+			Negotiation = Math.Max(0, negotiation);
+			Reservation = Math.Max(0, reservation);
+			DamageMod = damageMod > 0 ? damageMod : 1.0;
+
+			HealthPointsMax = Math.Max(1, healthMax);
+			StaminaMax = Math.Max(0, staminaMax);
+			SanityPointsMax = Math.Max(1, sanityMax);
+			HealthPointsCurrent = Math.Clamp(healthCurrent, 0, HealthPointsMax);
+			StaminaCurrent = Math.Clamp(staminaCurrent, 0, StaminaMax);
+			SanityPointsCurrent = Math.Clamp(sanityCurrent, 0, SanityPointsMax);
+
+			_inventory.Clear();
+			if (inventoryItemIds != null)
+			{
+				foreach (string id in inventoryItemIds)
+				{
+					ItemData? item = string.IsNullOrWhiteSpace(id) ? null : ItemCatalog.ById(id);
+					if (item != null) _inventory.Add(item);
+				}
+			}
+
+			ItemData? weapon = string.IsNullOrWhiteSpace(weaponItemId) ? null : ItemCatalog.ById(weaponItemId);
+			Weapon = weapon as WeaponData;
+			ItemData? armor = string.IsNullOrWhiteSpace(armorItemId) ? null : ItemCatalog.ById(armorItemId);
+			Armor = armor as ArmorData;
+
+			_effects.Clear();
+			if (effects != null)
+			{
+				foreach ((string effectId, int stacks) in effects)
+				{
+					EffectData? effect = CombatCatalog.TryGetEffect(effectId);
+					if (effect != null && stacks > 0) ActiveEffect.AddOrStack(_effects, effect, stacks);
+				}
+			}
+
+			ClampToEffectiveMax();
+			GameLog.Info($"PlayerData.RestoreFromSave: ур. {Level}, XP {XP}/{XPtoLVLup}, " +
+			             $"предметов {_inventory.Count}, эффектов {_effects.Count}");
+			StatsChanged?.Invoke();
+			InventoryChanged?.Invoke();
+			EquipmentChanged?.Invoke();
+			EffectsChanged?.Invoke();
+		}
+		catch (Exception ex)
+		{
+			GameLog.Error(ex, nameof(RestoreFromSave));
+		}
 	}
 
 	// ---- Защита от исключений ----

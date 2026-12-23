@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using SubstanceAbuse.Common;
 
 namespace SubstanceAbuse.Characters;
@@ -32,6 +33,32 @@ public class NotebookData
 		catch (Exception ex)
 		{
 			GameLog.Error(ex);
+		}
+	}
+
+	/// <summary>Полностью заменяет блокнот состоянием из сохранения.</summary>
+	public void Restore(string? playerText, IEnumerable<NoteData>? notes)
+	{
+		try
+		{
+			PlayerText = playerText ?? "";
+			_found.Clear();
+			if (notes != null)
+			{
+				foreach (NoteData note in notes)
+				{
+					if (note == null || string.IsNullOrWhiteSpace(note.NoteId)) continue;
+					if (_found.Any(n => n.NoteId == note.NoteId)) continue;
+					_found.Add(note);
+				}
+			}
+
+			GameLog.Info($"Блокнот восстановлен: {_found.Count} записок");
+			NotesChanged?.Invoke();
+		}
+		catch (Exception ex)
+		{
+			GameLog.Error(ex, nameof(Restore));
 		}
 	}
 

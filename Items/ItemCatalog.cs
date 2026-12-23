@@ -22,6 +22,17 @@ public static class ItemCatalog
     public static bool Exists(string? itemId) =>
         !string.IsNullOrWhiteSpace(itemId) && Factories.ContainsKey(itemId);
 
+    private static Dictionary<string, string>? _displayNames;
+
+    /// <summary>Название предмета по ID без создания новых экземпляров (неизвестный ID возвращается как есть).</summary>
+    public static string DisplayName(string? itemId)
+    {
+        if (string.IsNullOrWhiteSpace(itemId)) return "";
+        _displayNames ??= Factories.Values.Select(f => f()).GroupBy(i => i.ItemID)
+            .ToDictionary(g => g.Key, g => g.First().ItemName);
+        return _displayNames.TryGetValue(itemId, out string? name) ? name : itemId;
+    }
+
     /// <summary>Создаёт новый экземпляр предмета по ID. Неизвестный ID → null + WARNING.</summary>
     public static ItemData? ById(string? itemId)
     {
@@ -90,6 +101,12 @@ public static class ItemCatalog
         Add(() => Consumable("food_dry_ration", "Сухой паёк", ItemCategory.Food, 1,
             "Брикет сухпайка в потёртой упаковке. Сыт и калориен.",
             healthDelta: 4, staminaDelta: 2));
+        Add(() => Consumable("food_clean_water", "Чистая вода", ItemCategory.Food, 1,
+            "Фляга отфильтрованной воды. Бодрит и проясняет голову.",
+            staminaDelta: 3, sanityDelta: 1));
+        Add(() => Consumable("food_hot_soup", "Горячее варево", ItemCategory.Food, 2,
+            "Дымящийся бульон из консервов. Согревает до костей.",
+            healthDelta: 5, staminaDelta: 2, sanityDelta: 1));
         Add(() => Consumable("med_bandage", "Бинт", ItemCategory.Medical, 0,
             "Стерильный бинт из аптечки. Останавливает кровь.",
             healthDelta: 4));
