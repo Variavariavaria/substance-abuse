@@ -65,6 +65,11 @@ public partial class Core : Node
 			ReleaseSelfTest.Run();
 			GetTree().Quit();
 		}
+		else if (Array.IndexOf(args, "--room-content-selftest") >= 0)
+		{
+			RoomContentSelfTest.Run();
+			GetTree().Quit();
+		}
 #endif
 	}
 }

@@ -9,7 +9,13 @@
 - **Башня:** 100 этажей вниз (100 → 0), детерминированная генерация по сиду: комнаты по тегам, лестницы-шахты,
   опорные этажи, мини-босс на случайном этаже 25–50, финальный босс на 0-м.
 - **Мир и лут:** контейнеры по тематике комнат, масштабирование редкости от глубины, 16 сюжетных записок,
-  осмотр и обыск комнат (`RoomLootPanel`).
+  осмотр и обыск комнат (`RoomLootPanel`). Процедурные минималистичные интерьеры комнат (`RoomInteriorPainter`:
+  жилые, склады, техника, еда, медицина, оккульт, лестницы, боссы; трещины ниже 60-го и органические тени ниже
+  25-го этажа) и живая диорама 9 станций базы на 100-м этаже, обновляемая при апгрейдах.
+- **События комнат (`RoomFeatureData`, `RoomFeaturePopulator`, `RoomFeatureActions`):** 9 типов интерактива
+  (запертый шкаф, электрощиток, медстойка, кран, алтарь, окно в никуда, древо плоти, надпись на стене,
+  узел систем базы на 99-м этаже) с выборами, ценой/наградой, бейджем `◆` на карте, отметкой `✓` для полностью
+  обысканных комнат и сохранением решённых событий в JSON-диффе (`WorldDiff.ResolvedFeatures`).
 - **Бой (`Combat/`):** пошаговый движок (инициатива, раунды, фаза эффектов), 9 действий игрока, 7 эффектов
   (ожог, горение, истощение, самоуверенность, опрокинут, гнев, побег), 9 обычных врагов + мини-босс
   «Надзиратель секции» + двухфазный финальный босс «Субстанция», ИИ по стамине, добыча и жетоны с врагов.
@@ -65,7 +71,7 @@ godot --path .
 |---|---|
 | ЛКМ по комнате | Перемещение по башне и вход в бой при встрече с врагом |
 | `W A S D` / стрелки | Шаг в соседнюю комнату; в «Лестничном пролёте» — вверх/вниз по этажам |
-| `E` / `Enter` | Обыскать текущую комнату (если есть необследованные контейнеры) |
+| `E` / `Enter` | Осмотреть текущую комнату (обыск контейнеров, обстановка и событие) |
 | `T` | Открыть торговца в текущей комнате |
 | `B` | Открыть базу игрока (только на 100-м этаже) |
 | `L` | Открыть окно лифта вне 100-го этажа (при построенном лифте) |
@@ -108,6 +114,7 @@ godot --headless --path . -- --loot-selftest
 godot --headless --path . -- --base-selftest
 godot --headless --path . -- --endgame-selftest
 godot --headless --path . -- --release-selftest
+godot --headless --path . -- --room-content-selftest
 
 # Баланс-симулятор: детерминированные автобои (40 боёв на роль × 3 роли = 120 боёв на строку)
 # по полосам глубины и 3 сложностям; печатает строки с префиксом BAL (win-rate, остатки HP/SP,
@@ -127,20 +134,22 @@ Combat/       Data/ (EffectData, ActionData, EnemyData, CombatCatalog), Logic/ (
 			  ICombatant, PlayerCombatant, EnemyCombatant), UI/ (CombatOverlay), Dev/ (CombatSelfTest)
 Base/         StationId, StationCatalog, StationDefinition, ResourceCost, RecipeData, RecipeCatalog,
 			  BaseState, BaseActions — 9 станций, 14 рецептов, крафт/разбор/отдых/вода/лифт
-WorldGen/     WorldGenerator, WorldGraph, FloorData, FloorView, RoomView, PlayerView,
-			  ContainerData, LootCatalog, LootWorldPopulator, LootActions, TraderData, TraderCatalog
+WorldGen/     WorldGenerator, WorldGraph, FloorData, FloorView, RoomView, RoomInteriorPainter, RoomInteriorLayer,
+			  PlayerView, ContainerData, LootCatalog, LootWorldPopulator, LootActions, TraderData, TraderCatalog,
+			  RoomFeatureType, RoomFeatureData, RoomFeaturePopulator, RoomFeatureActions, RoomContentCatalog
 Audio/        SoundManager — процедурный синтез 17 SFX и эмбиента, валидатор буферов
 UI/           GameScreen, CharacterSidebar, StatsPage, InventoryPage, NotebookPage, EquipmentSlotView,
 			  BaseHubPanel, RoomLootPanel, TraderPanel, ElevatorPanel, EndingPanel, PauseMenuPanel, ToastBanner,
 			  AtmosphereOverlay, DustMotesLayer, UiStyle, SilhouetteIcon
 UIElements/   MainMenu, StartGame, Settings (Аудио / Видео / Управление), Dialogue, Effects (FogOverlay)
 Dev/          PlayerDataSelfTest, LootSelfTest, BaseAndSaveSelfTest, EndgameSelfTest, ReleaseSelfTest,
-			  BalanceSim, DevSeed
+			  RoomContentSelfTest, BalanceSim, DevSeed
 waste/        старые/фоновые ассеты и заглушки, используемые сценами (vtyk.png, icon.svg)
 ```
 
 ## Сохранения и настройки
 
-- `user://save_slot_1.json` — сохранение забега (кнопка «Сохранить» в паузе/шапке, автосохранение на базе и после победы).
+- `user://save_slot_1.json` — сохранение забега (кнопка «Сохранить» в паузе/шапке, автосохранение на базе и после победы;
+  в диффе мира — побеждённые враги, контейнеры, сток торговцев и решённые события комнат).
 - `user://settings.cfg` — громкость (Master/Music/SFX), режим окна, VSync, атмосферные эффекты (`video/atmosphere`).
 - `user://metadata.json` — достижения, рекорд глубины.
