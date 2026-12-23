@@ -6,6 +6,7 @@ using Godot;
 using SubstanceAbuse.Audio;
 using SubstanceAbuse.Base;
 using SubstanceAbuse.Characters;
+using SubstanceAbuse.GameCore;
 using SubstanceAbuse.Items;
 
 namespace SubstanceAbuse.UI;
@@ -529,6 +530,7 @@ public partial class BaseHubPanel : Control
         {
             SoundManager.PlayCraft();
             int count = Math.Max(1, recipe.ResultCount);
+            RunSession.Stats.ItemsCrafted += count;
             ToastRequested?.Invoke($"Создано: {ItemCatalog.DisplayName(recipe.ResultItemId)} ×{count}");
             Changed?.Invoke();
             Refresh();

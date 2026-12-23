@@ -54,6 +54,16 @@ public partial class CombatOverlay : Control
 
     private SilhouetteIcon _enemyPortrait = null!;
     private Button _retreatButton = null!;
+    private PanelContainer _enemyCard = null!;
+    private ColorRect _hitFlash = null!;
+    private Control _floatLayer = null!;
+    private PanelContainer _phaseBadge = null!;
+    private Tween? _shakeTween;
+    private int _lastEnemyHp = -1;
+    private int _lastEnemySp = -1;
+    private bool _phaseBadgeShown;
+    private bool _suppressJournalFx;
+    private int _floatIndex;
 
     private Label _header = null!;
     private Label _initiativeLabel = null!;
@@ -103,8 +113,14 @@ public partial class CombatOverlay : Control
             _playerData.ActionsChanged += Refresh;
         }
 
+        _lastEnemyHp = -1;
+        _lastEnemySp = -1;
+        _phaseBadgeShown = false;
+
+        _suppressJournalFx = true;
         foreach (string line in session.Journal)
             OnJournalAppended(line);
+        _suppressJournalFx = false;
     }
 
     public override void _ExitTree()
@@ -302,13 +318,13 @@ public partial class CombatOverlay : Control
 
     private Control BuildEnemyCard()
     {
-        var card = new PanelContainer();
-        card.AddThemeStyleboxOverride("panel",
+        _enemyCard = new PanelContainer();
+        _enemyCard.AddThemeStyleboxOverride("panel",
             UiStyle.CreateCardStyle(UiStyle.CardBackground, UiStyle.BorderDanger, 8, 4));
 
         var body = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         body.AddThemeConstantOverride("separation", 8);
-        card.AddChild(body);
+        _enemyCard.AddChild(body);
 
         // Вертикальная акцентная полоска слева.
         var stripe = new ColorRect
@@ -347,6 +363,12 @@ public partial class CombatOverlay : Control
         _enemyName.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         titleRow.AddChild(_enemyName);
 
+        _phaseBadge = UiStyle.CreateBadge("ФАЗА II", Color.FromHtml("#4a1515"), Color.FromHtml("#ff8a8a"), Color.FromHtml("#b03a3a"));
+        _phaseBadge.Visible = false;
+        _phaseBadge.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        _phaseBadge.TooltipText = "Вторая фаза: Субстанция пробудилась";
+        titleRow.AddChild(_phaseBadge);
+
         _enemyReward = UiStyle.Small("", UiStyle.MutedText);
         _enemyReward.AddThemeFontSizeOverride("font_size", 12);
         _enemyReward.VerticalAlignment = VerticalAlignment.Center;
@@ -369,7 +391,108 @@ public partial class CombatOverlay : Control
         _enemyEffects.AddThemeConstantOverride("v_separation", 3);
         content.AddChild(_enemyEffects);
 
-        return card;
+        // Слой вспышки урона и всплывающих меток поверх карточки врага.
+        _hitFlash = new ColorRect
+        {
+            Color = new Color(1f, 0.25f, 0.25f, 0f),
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        _enemyCard.AddChild(_hitFlash);
+        _hitFlash.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+        _floatLayer = new Control { MouseFilter = MouseFilterEnum.Ignore };
+        _enemyCard.AddChild(_floatLayer);
+        _floatLayer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+        return _enemyCard;
+    }
+
+    private enum HitTint
+    {
+        Physical,
+        Mental,
+        Armor
+    }
+
+    private void ShowDamageFeedback(string text, HitTint tint)
+    {
+        switch (tint)
+        {
+            case HitTint.Physical:
+                FlashCard(new Color(1f, 0.22f, 0.22f, 0.42f));
+                ShakeCard();
+                ShowFloatingText(text, new Color(1f, 0.42f, 0.42f), 18);
+                break;
+            case HitTint.Mental:
+                FlashCard(new Color(0.62f, 0.42f, 0.95f, 0.42f));
+                ShakeCard();
+                ShowFloatingText(text, new Color(0.78f, 0.55f, 0.92f), 17);
+                break;
+            default:
+                FlashCard(new Color(0.72f, 0.82f, 0.38f, 0.36f));
+                ShowFloatingText(text, new Color(0.78f, 0.86f, 0.45f), 15);
+                break;
+        }
+    }
+
+    private void FlashCard(Color color)
+    {
+        if (_hitFlash == null) return;
+        _hitFlash.Color = color;
+        Tween tween = CreateTween();
+        tween.TweenProperty(_hitFlash, "color:a", 0.0, 0.32f)
+            .SetTrans(Tween.TransitionType.Quad)
+            .SetEase(Tween.EaseType.Out);
+    }
+
+    private void ShakeCard()
+    {
+        if (_enemyCard == null) return;
+        if (_shakeTween != null && _shakeTween.IsValid()) _shakeTween.Kill();
+
+        _enemyCard.PivotOffset = _enemyCard.Size / 2f;
+        _enemyCard.Rotation = 0f;
+        _shakeTween = CreateTween();
+        _shakeTween.TweenProperty(_enemyCard, "rotation", 0.014f, 0.04f);
+        _shakeTween.TweenProperty(_enemyCard, "rotation", -0.012f, 0.05f);
+        _shakeTween.TweenProperty(_enemyCard, "rotation", 0.007f, 0.05f);
+        _shakeTween.TweenProperty(_enemyCard, "rotation", 0.0f, 0.06f);
+    }
+
+    private void ShowFloatingText(string text, Color color, int fontSize)
+    {
+        if (_floatLayer == null) return;
+        float width = _floatLayer.Size.X;
+        float height = _floatLayer.Size.Y;
+        if (width <= 1f || height <= 1f) return;
+
+        var label = new Label
+        {
+            Text = text,
+            MouseFilter = MouseFilterEnum.Ignore,
+            HorizontalAlignment = HorizontalAlignment.Right,
+        };
+        label.AddThemeFontSizeOverride("font_size", fontSize);
+        label.AddThemeColorOverride("font_color", color);
+        label.AddThemeColorOverride("font_outline_color", new Color(0.05f, 0.05f, 0.04f, 0.9f));
+        label.AddThemeConstantOverride("outline_size", 4);
+        _floatLayer.AddChild(label);
+        label.Size = new Vector2(140, 26);
+        float baseX = width - 146f;
+        float baseY = Mathf.Max(0f, height * 0.40f) - 8f - (_floatIndex % 3) * 14f;
+        _floatIndex++;
+        label.Position = new Vector2(baseX, baseY);
+
+        Tween tween = CreateTween();
+        tween.SetParallel(true);
+        tween.TweenProperty(label, "position", label.Position + new Vector2(0, -26), 0.65f)
+            .SetTrans(Tween.TransitionType.Quad)
+            .SetEase(Tween.EaseType.Out);
+        tween.TweenProperty(label, "modulate:a", 0.0, 0.35f).SetDelay(0.35f);
+        tween.Chain().TweenCallback(Callable.From(() =>
+        {
+            if (GodotObject.IsInstanceValid(label)) label.QueueFree();
+        }));
     }
 
     private static (ProgressBar Bar, Label Value) AddStatBar(
@@ -467,6 +590,29 @@ public partial class CombatOverlay : Control
         UpdateBar(_hpBar, _hpValue, enemy.HealthCurrent, enemy.HealthMax);
         UpdateBar(_staminaBar, _staminaValue, enemy.StaminaCurrent, enemy.StaminaMax);
         UpdateBar(_sanityBar, _sanityValue, enemy.SanityCurrent, enemy.SanityMax);
+
+        // Game feel: метки урона и вспышка по разнице состояния врага.
+        int hpBefore = _lastEnemyHp;
+        int spBefore = _lastEnemySp;
+        _lastEnemyHp = enemy.HealthCurrent;
+        _lastEnemySp = enemy.SanityCurrent;
+        if (!_suppressJournalFx)
+        {
+            if (hpBefore >= 0 && enemy.HealthCurrent < hpBefore)
+                ShowDamageFeedback($"-{hpBefore - enemy.HealthCurrent}", HitTint.Physical);
+            if (spBefore >= 0 && enemy.SanityCurrent < spBefore)
+                ShowDamageFeedback($"-{spBefore - enemy.SanityCurrent} SP", HitTint.Mental);
+        }
+
+        if (_session.FinalPhaseTriggered && !_phaseBadgeShown)
+        {
+            _phaseBadgeShown = true;
+            _phaseBadge.Visible = true;
+            _enemyName.AddThemeColorOverride("font_color", UiStyle.DangerText);
+            FlashCard(new Color(1f, 0.2f, 0.2f, 0.55f));
+            ShakeCard();
+            ShowFloatingText("ФАЗА II", new Color(1f, 0.45f, 0.45f), 20);
+        }
 
         RefreshEffectBadges();
         RebuildActions();
@@ -840,7 +986,13 @@ public partial class CombatOverlay : Control
     private void OnJournalAppended(string line)
     {
         if (_journal == null || !IsInsideTree()) return;
-        PlayJournalSound(line);
+        if (!_suppressJournalFx)
+        {
+            PlayJournalSound(line);
+            if (line.Contains("поглощено бронёй", StringComparison.Ordinal))
+                ShowDamageFeedback("БРОНЯ", HitTint.Armor);
+        }
+
         _journalEntries.Add(FormatJournalLine(line));
         if (_journalEntries.Count > 14) _journalEntries.RemoveAt(0);
         _journal.Text = string.Join("\n", _journalEntries);

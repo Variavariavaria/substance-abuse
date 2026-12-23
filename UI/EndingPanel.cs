@@ -104,8 +104,9 @@ public partial class EndingPanel : Control
         row.AddChild(menu);
     }
 
-    public void ShowDefeat(int floorNumber)
+    public void ShowDefeat(int floorNumber, PlayerData? player = null)
     {
+        if (player != null) _player = player;
         if (!_built) return;
 
         Clear();

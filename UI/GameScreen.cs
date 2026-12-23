@@ -454,6 +454,33 @@ public partial class GameScreen : Control
 	{
 		if (_playerView != null && _floorViews.Count > 0 && !_isMoving)
 			UpdatePlayerVisualPosition(_currentPlayerPos);
+
+		UpdateEdgePan(delta);
+	}
+
+	/// <summary>Опциональная панорама карты курсором у верхнего/правого/нижнего края правой области.</summary>
+	private void UpdateEdgePan(double delta)
+	{
+		if (_scrollContainer == null || _scrollWrapper == null) return;
+		if (IsModalOpen || _combatSession != null || _isDragging) return;
+
+		Rect2 view = _scrollWrapper.GetGlobalRect();
+		if (view.Size.X <= 0 || view.Size.Y <= 0) return;
+
+		Vector2 mouse = GetGlobalMousePosition();
+		if (!view.HasPoint(mouse)) return;
+
+		const float margin = 18f;
+		const float speed = 520f;
+		float dx = mouse.X >= view.End.X - margin ? 1f : 0f;
+		float dy = 0f;
+		if (mouse.Y >= view.End.Y - margin) dy = 1f;
+		else if (mouse.Y <= view.Position.Y + margin) dy = -1f;
+		if (dx == 0f && dy == 0f) return;
+
+		// Левый край не используем: рядом вкладки левой панели, карта не должна случайно уезжать.
+		_scrollContainer.ScrollHorizontal += (int)(dx * speed * delta);
+		_scrollContainer.ScrollVertical += (int)(dy * speed * delta);
 	}
 
 	public override void _Input(InputEvent @event)
@@ -1222,7 +1249,7 @@ public partial class GameScreen : Control
 		if (_endingPanel != null) return;
 
 		_endingPanel = CreateEndingPanel();
-		_endingPanel.ShowDefeat(_currentPlayerPos.floor);
+		_endingPanel.ShowDefeat(_currentPlayerPos.floor, _player);
 		GameLog.Info($"Открыт экран поражения (этаж {_currentPlayerPos.floor})");
 	}
 
