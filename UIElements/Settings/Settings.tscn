@@ -496,6 +496,7 @@ text = "Режим экрана"
 vertical_alignment = 1
 
 [node name="DisplayModeOption" type="OptionButton" parent="OuterMargin/SettingsLayout/ContentFrame/ContentMargin/Sections/VideoPanel/VideoGrid" unique_id=665075256]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(340, 0)
 layout_mode = 2
 selected = 0
@@ -514,6 +515,7 @@ text = "Вертикальная синхронизация"
 vertical_alignment = 1
 
 [node name="VSyncCheck" type="CheckButton" parent="OuterMargin/SettingsLayout/ContentFrame/ContentMargin/Sections/VideoPanel/VideoGrid" unique_id=419315616]
+unique_name_in_owner = true
 layout_mode = 2
 button_pressed = true
 
@@ -537,7 +539,7 @@ text = "Управление"
 [node name="Hint" type="Label" parent="OuterMargin/SettingsLayout/ContentFrame/ContentMargin/Sections/ControlsPanel" unique_id=382300397]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.56, 0.57, 0.49, 1)
-text = "Скоро тут что то будет (наверное)"
+text = "Основные действия в игре и на карте"
 
 [node name="Footer" type="HBoxContainer" parent="OuterMargin/SettingsLayout" unique_id=481706874]
 layout_mode = 2
