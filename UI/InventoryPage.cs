@@ -1,20 +1,31 @@
 #nullable enable
+using System.Linq;
 using Godot;
 using SubstanceAbuse.Characters;
 using SubstanceAbuse.Items;
 
 namespace SubstanceAbuse.UI;
 
-/// <summary>Вкладка «Инвентарь»: экипировка и строчный список предметов.</summary>
+/// <summary>Вкладка «Инвентарь»: экипировка, фильтры категорий и строчный список предметов.</summary>
 public partial class InventoryPage : Control
 {
     private PlayerData? _player;
     private bool _built;
 
+    private InventoryFilterKind _filter = InventoryFilterKind.All;
+    private readonly Button[] _filterButtons = new Button[4];
     private EquipmentSlotView _weaponSlot = null!;
     private EquipmentSlotView _armorSlot = null!;
     private Label _count = null!;
     private VBoxContainer _list = null!;
+
+    private static readonly (string Label, InventoryFilterKind Kind)[] FilterDefs =
+    {
+        (UiStyle.Text.FilterAll, InventoryFilterKind.All),
+        (UiStyle.Text.FilterEquipment, InventoryFilterKind.Equipment),
+        (UiStyle.Text.FilterConsumables, InventoryFilterKind.Consumables),
+        (UiStyle.Text.FilterResources, InventoryFilterKind.Resources),
+    };
 
     public override void _Ready()
     {
@@ -43,9 +54,41 @@ public partial class InventoryPage : Control
         _armorSlot.Configure(UiStyle.Text.EquippedArmor, true, () => _player?.UnequipArmor());
         slots.AddChild(_armorSlot);
 
+        var topRow = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        topRow.AddThemeConstantOverride("separation", 6);
+        root.AddChild(topRow);
+
         _count = UiStyle.Small(UiStyle.Text.ItemsCount(0), UiStyle.MutedText);
         _count.AddThemeFontSizeOverride("font_size", 13);
-        root.AddChild(_count);
+        _count.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _count.VerticalAlignment = VerticalAlignment.Center;
+        topRow.AddChild(_count);
+
+        // Компактная строка фильтров в стиле вкладок Settings.
+        var filters = new HBoxContainer();
+        filters.AddThemeConstantOverride("separation", 3);
+        topRow.AddChild(filters);
+
+        var group = new ButtonGroup();
+        for (int i = 0; i < FilterDefs.Length; i++)
+        {
+            (string label, InventoryFilterKind kind) = FilterDefs[i];
+            var button = new Button
+            {
+                Text = label,
+                ToggleMode = true,
+                ButtonGroup = group,
+                ButtonPressed = kind == _filter,
+                CustomMinimumSize = new Vector2(0, 24),
+                SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
+                TooltipText = FilterTooltip(kind),
+            };
+            button.AddThemeFontSizeOverride("font_size", 11);
+            ApplyFilterStyle(button);
+            button.Pressed += () => OnFilterPressed(kind);
+            filters.AddChild(button);
+            _filterButtons[i] = button;
+        }
 
         var scroll = new ScrollContainer
         {
@@ -99,6 +142,14 @@ public partial class InventoryPage : Control
         _player = null;
     }
 
+    private void OnFilterPressed(InventoryFilterKind kind)
+    {
+        _filter = kind;
+        for (int i = 0; i < _filterButtons.Length; i++)
+            _filterButtons[i].ButtonPressed = FilterDefs[i].Kind == kind;
+        RebuildList();
+    }
+
     private void RebuildList()
     {
         foreach (Godot.Node child in _list.GetChildren())
@@ -117,7 +168,15 @@ public partial class InventoryPage : Control
             return;
         }
 
-        foreach (ItemData item in _player.Inventory)
+        var visible = _player.Inventory.Where(item => InventoryFilter.Matches(item, _filter)).ToList();
+        if (visible.Count == 0)
+        {
+            var none = UiStyle.Small("Нет предметов в этой категории", UiStyle.MutedText);
+            _list.AddChild(none);
+            return;
+        }
+
+        foreach (ItemData item in visible)
         {
             _list.AddChild(CreateRow(item));
         }
@@ -125,10 +184,14 @@ public partial class InventoryPage : Control
 
     private Control CreateRow(ItemData item)
     {
+        string tooltip = string.IsNullOrWhiteSpace(item.Description)
+            ? $"{item.ItemName}\n{UiStyle.RarityLabel(item.Rarity)}"
+            : $"{item.ItemName}\n{UiStyle.RarityLabel(item.Rarity)}\n{item.Description}";
+
         var card = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         card.AddThemeStyleboxOverride("panel",
-            UiStyle.CreateCardStyle(UiStyle.CardBackground, UiStyle.BorderSubtle, 6, 6));
-        card.TooltipText = $"{item.ItemName}\nID: {item.ItemID}\n{UiStyle.RarityLabel(item.Rarity)}";
+            UiStyle.CreateCardStyle(UiStyle.CardBackground, UiStyle.BorderSubtle, 6, 5));
+        card.TooltipText = tooltip;
 
         var row = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         row.AddThemeConstantOverride("separation", 6);
@@ -138,6 +201,7 @@ public partial class InventoryPage : Control
 
         var texts = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         texts.AddThemeConstantOverride("separation", 0);
+        texts.MouseFilter = MouseFilterEnum.Ignore;
         row.AddChild(texts);
 
         var name = UiStyle.Body(item.ItemName);
@@ -145,12 +209,14 @@ public partial class InventoryPage : Control
         name.ClipText = true;
         name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         name.AddThemeColorOverride("font_color", UiStyle.RarityColor(item.Rarity));
+        name.MouseFilter = MouseFilterEnum.Ignore;
         texts.AddChild(name);
 
         var details = UiStyle.Small(ItemDetails(item), UiStyle.MutedText);
         details.AddThemeFontSizeOverride("font_size", 11);
         details.ClipText = true;
         details.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        details.MouseFilter = MouseFilterEnum.Ignore;
         texts.AddChild(details);
 
         if (item is WeaponData or ArmorData)
@@ -161,15 +227,26 @@ public partial class InventoryPage : Control
             equip.Pressed += () => Equip(item);
             row.AddChild(equip);
         }
+        else if (item is ConsumableData)
+        {
+            var use = new Button { Text = UiStyle.Text.Use, SizeFlagsVertical = SizeFlags.ShrinkCenter };
+            use.AddThemeFontSizeOverride("font_size", 12);
+            UiStyle.ApplyButtonTheme(use, UiStyle.BorderAccent);
+            use.Pressed += () => Use(item);
+            row.AddChild(use);
+        }
 
         return card;
     }
 
     private static string ItemDetails(ItemData item) => item switch
     {
-        WeaponData weapon => UiStyle.Text.WeaponDamage(weapon),
-        ArmorData armor => UiStyle.Text.ArmorDefence(armor),
-        _ => UiStyle.RarityLabel(item.Rarity),
+        WeaponData weapon => $"{UiStyle.Text.WeaponDamage(weapon)} · {UiStyle.RarityLabel(weapon.Rarity)}",
+        ArmorData armor => $"{UiStyle.Text.ArmorDefence(armor)} · {UiStyle.RarityLabel(armor.Rarity)}",
+        ConsumableData consumable =>
+            $"{UiStyle.CategoryTag(consumable.Category)} · {UiStyle.DescribeConsumable(consumable)}",
+        _ => $"{UiStyle.CategoryTag(item.Category)} · " +
+             (item.Category == ItemCategory.Valuable ? "Ценность" : "Компонент"),
     };
 
     private void Equip(ItemData item)
@@ -180,5 +257,37 @@ public partial class InventoryPage : Control
             _player.EquipWeapon(item);
         else if (item is ArmorData)
             _player.EquipArmor(item);
+    }
+
+    private void Use(ItemData item)
+    {
+        _player?.UseItem(item);
+    }
+
+    private static string FilterTooltip(InventoryFilterKind kind) => kind switch
+    {
+        InventoryFilterKind.Equipment => "Оружие и броня",
+        InventoryFilterKind.Consumables => "Еда, медикаменты и стимуляторы",
+        InventoryFilterKind.Resources => "Компоненты, хлам и ценности",
+        _ => "Все предметы",
+    };
+
+    private static void ApplyFilterStyle(Button button)
+    {
+        StyleBoxFlat normal = UiStyle.CreateCardStyle(UiStyle.InactiveTabBackground, UiStyle.BorderSubtle, 6, 2, 3);
+        StyleBoxFlat hover = UiStyle.CreateCardStyle(UiStyle.CardBackgroundHover, UiStyle.BorderStrong, 6, 2, 3);
+        StyleBoxFlat pressed = UiStyle.CreateCardStyle(UiStyle.ActiveTabBackground, UiStyle.BorderAccent, 6, 2, 3);
+        StyleBoxFlat focus = UiStyle.CreateCardStyle(new Color(0, 0, 0, 0), UiStyle.BorderAccent, 6, 2, 3);
+
+        button.AddThemeStyleboxOverride("normal", normal);
+        button.AddThemeStyleboxOverride("hover", hover);
+        button.AddThemeStyleboxOverride("pressed", pressed);
+        button.AddThemeStyleboxOverride("hover_pressed", pressed);
+        button.AddThemeStyleboxOverride("focus", focus);
+        button.AddThemeColorOverride("font_color", UiStyle.InactiveTabText);
+        button.AddThemeColorOverride("font_hover_color", UiStyle.TextColor);
+        button.AddThemeColorOverride("font_pressed_color", UiStyle.ActiveTabText);
+        button.AddThemeColorOverride("font_hover_pressed_color", UiStyle.ActiveTabText);
+        button.AddThemeColorOverride("font_focus_color", UiStyle.TextColor);
     }
 }

@@ -38,6 +38,11 @@ public partial class Core : Node
 			SubstanceAbuse.Dev.PlayerDataSelfTest.Run();
 			GetTree().Quit();
 		}
+		else if (Array.IndexOf(args, "--loot-selftest") >= 0)
+		{
+			SubstanceAbuse.Dev.LootSelfTest.Run();
+			GetTree().Quit();
+		}
 #endif
 	}
 }

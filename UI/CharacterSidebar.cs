@@ -111,6 +111,14 @@ public partial class CharacterSidebar : PanelContainer
         _notebook.Bind(player);
     }
 
+    /// <summary>Переключает панель на вкладку «Записки» и открывает указанную записку.</summary>
+    public void ShowNote(NoteData note)
+    {
+        if (!_built) return;
+        ShowTab(2);
+        _notebook.OpenNote(note);
+    }
+
     private void ShowTab(int index)
     {
         if (!_built) return;

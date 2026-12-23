@@ -49,10 +49,13 @@ public partial class GameScreen : Control
 	private Button _toPlayerButton = null!;
 	private Button _zoomOutButton = null!;
 	private Button _zoomInButton = null!;
+	private Button _lootButton = null!;
 
 	private CombatSession? _combatSession;
 	private CombatOverlay? _combatOverlay;
 	private (int floor, int index) _combatPos;
+	private RoomLootPanel? _lootPanel;
+	private ToastBanner _toast = null!;
 
 #if DEBUG
 	private int _nextItemIndex;
@@ -160,6 +163,11 @@ public partial class GameScreen : Control
 		_worldCanvas.AddChild(worldVBox);
 
 		WorldArea = worldVBox;
+
+		// Всплывающие уведомления в правом нижнем углу правой области (поверх карты и оверлеев).
+		_toast = new ToastBanner { Name = "ToastBanner", ZIndex = 260 };
+		_scrollWrapper.AddChild(_toast);
+
 		Resized += LogProportions;
 	}
 
@@ -201,8 +209,18 @@ public partial class GameScreen : Control
 	{
 		try
 		{
+			bool samePlayer = ReferenceEquals(_player, player);
+			if (!samePlayer) UnbindPlayerEvents();
+
 			_player = player;
 			_sidebar.Bind(player);
+			if (!samePlayer)
+			{
+				player.ItemUsed += OnItemUsed;
+				player.LevelUp += OnLevelUp;
+			}
+
+			UpdateLootButton();
 			GameLog.Info("GameScreen: игрок привязан к панели");
 		}
 		catch (Exception ex)
@@ -210,6 +228,34 @@ public partial class GameScreen : Control
 			GameLog.Error(ex);
 		}
 	}
+
+	public override void _ExitTree()
+	{
+		UnbindPlayerEvents();
+		if (_lootPanel != null)
+		{
+			_lootPanel.Closed -= OnLootPanelClosed;
+			_lootPanel.Changed -= OnLootPanelChanged;
+			_lootPanel.NoteReadRequested -= OnLootNoteRead;
+			_lootPanel.ToastRequested -= OnToastRequested;
+			_lootPanel = null;
+		}
+	}
+
+	private void UnbindPlayerEvents()
+	{
+		if (_player == null) return;
+		_player.ItemUsed -= OnItemUsed;
+		_player.LevelUp -= OnLevelUp;
+	}
+
+	private void OnItemUsed(ConsumableData item)
+	{
+		string detail = string.IsNullOrWhiteSpace(item.UseMessage) ? UiStyle.DescribeConsumable(item) : item.UseMessage;
+		_toast?.ShowMessage($"Использовано: {item.ItemName} ({detail})");
+	}
+
+	private void OnLevelUp(int level) => _toast?.ShowMessage($"Уровень повышен: {level}!");
 
 	private PanelContainer BuildWorldHeaderBar()
 	{
@@ -232,6 +278,10 @@ public partial class GameScreen : Control
 		_locationLabel.VerticalAlignment = VerticalAlignment.Center;
 		_locationLabel.ClipText = true;
 		row.AddChild(_locationLabel);
+
+		_lootButton = HeaderButton(UiStyle.Text.Loot, "Обыскать комнату с контейнерами", OnLootButtonPressed);
+		_lootButton.Visible = false;
+		row.AddChild(_lootButton);
 
 		_toPlayerButton = HeaderButton(UiStyle.Text.ToPlayer, "Центрировать карту на игроке", CenterCameraOnPlayer);
 		row.AddChild(_toPlayerButton);
@@ -272,6 +322,8 @@ public partial class GameScreen : Control
 
 	public override void _Input(InputEvent @event)
 	{
+		if (_lootPanel != null) return;
+
 		if (@event is InputEventMouseButton mouseButton)
 		{
 			if (mouseButton.Pressed)
@@ -320,6 +372,9 @@ public partial class GameScreen : Control
 
 	public override void _UnhandledInput(InputEvent @event)
 	{
+		// Окно обыска само обрабатывает Esc.
+		if (_lootPanel != null) return;
+
 		if (@event.IsActionPressed("ui_cancel") && _combatSession == null)
 		{
 			HandleEscape();
@@ -465,6 +520,7 @@ public partial class GameScreen : Control
 		try
 		{
 			_worldFloors = WorldGenerator.GenerateWorld();
+			LootWorldPopulator.Populate(_worldFloors);
 			var floorScene = GD.Load<PackedScene>("res://WorldGen/FloorView.tscn");
 
 			if (floorScene == null)
@@ -537,11 +593,15 @@ public partial class GameScreen : Control
 	private async void OnRoomClicked(int floorNumber, int roomIndex)
 	{
 		if (_isMoving) return;
-		if (_combatSession != null) return;
+		if (_combatSession != null || _lootPanel != null) return;
 
 		var targetPos = (floorNumber, roomIndex);
 
-		if (targetPos == _currentPlayerPos) return;
+		if (targetPos == _currentPlayerPos)
+		{
+			OpenLootPanelForCurrentRoom();
+			return;
+		}
 
 		GameLog.Info($"Клик по комнате: Этаж {floorNumber}, Индекс {roomIndex}");
 
@@ -578,6 +638,8 @@ public partial class GameScreen : Control
 			}
 
 			GameLog.Info("Игрок прибыл в пункт назначения.");
+			// В мирной комнате с необследованными контейнерами окно обыска открывается само.
+			OpenLootPanelForCurrentRoom();
 		}
 		catch (Exception ex)
 		{
@@ -607,6 +669,7 @@ public partial class GameScreen : Control
 		// Маркер TopLevel — сам по себе не обрезается ScrollContainer-ом.
 		// Прячем его во время боя и когда точка вышла за видимую область карты.
 		_playerView.Visible = _combatSession == null &&
+		                      _lootPanel == null &&
 		                      IsMarkerInsideWorldView(spawnPoint) &&
 		                      room.Visible;
 
@@ -649,10 +712,12 @@ public partial class GameScreen : Control
 		if (floor == null || _currentPlayerPos.index < 0 || _currentPlayerPos.index >= floor.Rooms.Count)
 		{
 			_locationLabel.Text = UiStyle.Text.Location(_currentPlayerPos.floor, "");
+			UpdateLootButton();
 			return;
 		}
 
 		_locationLabel.Text = UiStyle.Text.Location(floor.FloorNumber, floor.Rooms[_currentPlayerPos.index]);
+		UpdateLootButton();
 	}
 
 	private void UpdateHeaderCombatState()
@@ -664,6 +729,97 @@ public partial class GameScreen : Control
 		if (_zoomLabel != null)
 			_zoomLabel.AddThemeColorOverride("font_color", inCombat ? UiStyle.MutedText : UiStyle.TextColor);
 		UpdateLocationLabel();
+		UpdateLootButton();
+	}
+
+	// ---- Обыск комнаты и контейнеры ----
+
+	private bool CurrentRoomHasUnsearchedContainers()
+	{
+		FloorData? floor = _worldFloors.FirstOrDefault(f => f.FloorNumber == _currentPlayerPos.floor);
+		if (floor == null || !floor.RoomContainers.TryGetValue(_currentPlayerPos.index, out List<ContainerData>? containers))
+			return false;
+		return LootActions.HasUnsearched(containers);
+	}
+
+	private bool HasUnsearchedContainersAt((int floor, int index) pos)
+	{
+		FloorData? floor = _worldFloors.FirstOrDefault(f => f.FloorNumber == pos.floor);
+		if (floor == null || !floor.RoomContainers.TryGetValue(pos.index, out List<ContainerData>? containers))
+			return false;
+		return LootActions.HasUnsearched(containers);
+	}
+
+	private void UpdateLootButton()
+	{
+		if (_lootButton == null) return;
+		_lootButton.Visible = _player != null && _combatSession == null && _lootPanel == null &&
+		                      CurrentRoomHasUnsearchedContainers();
+	}
+
+	private void OnLootButtonPressed()
+	{
+		// Повторный клик по кнопке, когда окно уже открыто, просто поднимает его.
+		OpenLootPanelForCurrentRoom();
+	}
+
+	private void OpenLootPanelForCurrentRoom()
+	{
+		if (_player == null || _lootPanel != null || _combatSession != null) return;
+
+		FloorData? floor = _worldFloors.FirstOrDefault(f => f.FloorNumber == _currentPlayerPos.floor);
+		if (floor == null) return;
+		if (!floor.RoomContainers.TryGetValue(_currentPlayerPos.index, out List<ContainerData>? containers)) return;
+		if (!LootActions.HasUnsearched(containers)) return;
+
+		string roomName = _currentPlayerPos.index >= 0 && _currentPlayerPos.index < floor.Rooms.Count
+			? UiStyle.GetRoomDisplayName(floor.Rooms[_currentPlayerPos.index])
+			: "";
+
+		_lootPanel = new RoomLootPanel { Name = "RoomLootPanel" };
+		_scrollWrapper.AddChild(_lootPanel);
+		_lootPanel.Setup(_player, roomName, containers);
+		_lootPanel.Closed += OnLootPanelClosed;
+		_lootPanel.Changed += OnLootPanelChanged;
+		_lootPanel.NoteReadRequested += OnLootNoteRead;
+		_lootPanel.ToastRequested += OnToastRequested;
+
+		UpdateLootButton();
+		UpdatePlayerVisualPosition(_currentPlayerPos);
+		GameLog.Info($"Открыта панель обыска: {roomName}");
+	}
+
+	private void OnToastRequested(string message) => _toast?.ShowMessage(message);
+
+	private void OnLootNoteRead(NoteData note)
+	{
+		_sidebar.ShowNote(note);
+		UpdateLootButton();
+	}
+
+	private void OnLootPanelChanged()
+	{
+		FloorData? floor = _worldFloors.FirstOrDefault(f => f.FloorNumber == _currentPlayerPos.floor);
+		if (floor != null && floor.RoomContainers.TryGetValue(_currentPlayerPos.index, out List<ContainerData>? containers))
+			FindRoomView(_currentPlayerPos)?.SetContainers(containers);
+		UpdateLootButton();
+	}
+
+	private void OnLootPanelClosed()
+	{
+		if (_lootPanel != null)
+		{
+			_lootPanel.Closed -= OnLootPanelClosed;
+			_lootPanel.Changed -= OnLootPanelChanged;
+			_lootPanel.NoteReadRequested -= OnLootNoteRead;
+			_lootPanel.ToastRequested -= OnToastRequested;
+			_scrollWrapper.RemoveChild(_lootPanel);
+			_lootPanel.QueueFree();
+			_lootPanel = null;
+		}
+
+		UpdateLootButton();
+		UpdatePlayerVisualPosition(_currentPlayerPos);
 	}
 
 	private FloorView? FindFloorView(int floorNumber) =>
@@ -696,7 +852,11 @@ public partial class GameScreen : Control
 		var session = new CombatSession(_player, enemyData);
 		_combatSession = session;
 
-		_combatOverlay = new CombatOverlay();
+		_combatOverlay = new CombatOverlay
+		{
+			FloorNumber = pos.floor,
+			RoomHasLoot = HasUnsearchedContainersAt(pos),
+		};
 		_scrollWrapper.AddChild(_combatOverlay);
 		_combatOverlay.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 		_combatOverlay.Bind(session);
@@ -721,6 +881,10 @@ public partial class GameScreen : Control
 			FleePlayerToNeighbor();
 
 		CloseCombat();
+
+		// После победы сразу открываем обыск комнаты, если в ней остались контейнеры.
+		if (outcome == CombatOutcome.PlayerVictory)
+			OpenLootPanelForCurrentRoom();
 	}
 
 	private void OnCombatReturnToBase()

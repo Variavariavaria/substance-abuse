@@ -1,4 +1,5 @@
 #nullable enable
+using System.Collections.Generic;
 using Godot;
 using SubstanceAbuse.Combat.Data;
 using SubstanceAbuse.UI;
@@ -32,6 +33,10 @@ public partial class RoomView : PanelContainer
 	private Label? _nameLabel;
 	private PanelContainer? _enemyBadge;
 	private Label? _enemyLabel;
+	private Control? _containerLayer;
+	private PanelContainer? _containerBadge;
+	private Label? _containerCountLabel;
+	private IReadOnlyList<ContainerData>? _containers;
 	private bool _hovered;
 
 	public override void _Ready()
@@ -130,8 +135,61 @@ public partial class RoomView : PanelContainer
 		_enemyLabel.AddThemeColorOverride("font_color", UiStyle.RoomEnemyBadgeText);
 		_enemyBadge.AddChild(_enemyLabel);
 
+		// Слой для маркера контейнеров в правом верхнем углу комнаты.
+		_containerLayer = new Control { MouseFilter = MouseFilterEnum.Ignore };
+		AddChild(_containerLayer);
+		_containerLayer.Resized += PositionContainerBadge;
+
+		_containerBadge = new PanelContainer
+		{
+			Visible = false,
+			MouseFilter = MouseFilterEnum.Pass,
+		};
+		_containerBadge.AddThemeStyleboxOverride("panel",
+			UiStyle.CreateCardStyle(UiStyle.BuffBackground, UiStyle.BorderAccent, 4, 1, 2));
+		_containerLayer.AddChild(_containerBadge);
+
+		var badgeRow = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+		badgeRow.AddThemeConstantOverride("separation", 2);
+		_containerBadge.AddChild(badgeRow);
+		badgeRow.AddChild(SilhouetteIcon.Create(SilhouetteKind.ItemContainer, UiStyle.BuffText, 10, 10));
+
+		_containerCountLabel = new Label { Text = "0", MouseFilter = MouseFilterEnum.Ignore };
+		_containerCountLabel.AddThemeFontSizeOverride("font_size", 10);
+		_containerCountLabel.AddThemeColorOverride("font_color", UiStyle.BuffText);
+		badgeRow.AddChild(_containerCountLabel);
+
 		ApplyLabel();
 		ApplyVisualState();
+	}
+
+	/// <summary>Список контейнеров комнаты: по нему строится маркер необследованных контейнеров.</summary>
+	public void SetContainers(IReadOnlyList<ContainerData>? containers)
+	{
+		_containers = containers;
+		UpdateContainerBadge();
+	}
+
+	private void UpdateContainerBadge()
+	{
+		if (_containerBadge == null || _containerCountLabel == null) return;
+
+		int count = LootActions.UnsearchedCount(_containers);
+		_containerBadge.Visible = count > 0 && RoomId != "Empty" && RoomId.Length > 0;
+		_containerCountLabel.Text = count.ToString();
+		_containerBadge.TooltipText = $"Контейнеров к обыску: {count}";
+		PositionContainerBadge();
+		CallDeferred(nameof(PositionContainerBadge));
+	}
+
+	private void PositionContainerBadge()
+	{
+		if (_containerBadge == null || _containerLayer == null) return;
+
+		_containerBadge.ResetSize();
+		Vector2 min = _containerBadge.GetCombinedMinimumSize();
+		_containerBadge.Size = min;
+		_containerBadge.Position = new Vector2(Mathf.Max(0f, _containerLayer.Size.X - min.X - 4f), 4f);
 	}
 
 	public void Setup(string roomId, int floorNumber, int roomIndex)
@@ -153,6 +211,7 @@ public partial class RoomView : PanelContainer
 		Visible = true;
 		ApplyLabel();
 		ApplyVisualState();
+		UpdateContainerBadge();
 	}
 
 	/// <summary>Показывает или убирает противника в комнате.</summary>

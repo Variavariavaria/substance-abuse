@@ -122,6 +122,9 @@ public partial class FloorView : HBoxContainer
 			if (data.RoomEnemies.TryGetValue(roomIndex, out EnemyData? enemy))
 				roomInstance.SetEnemy(enemy);
 
+			if (data.RoomContainers.TryGetValue(roomIndex, out List<ContainerData>? containers))
+				roomInstance.SetContainers(containers);
+
 			RoomViews.Add(roomInstance);
 
 			roomInstance.Position = new Vector2(x, 0f);

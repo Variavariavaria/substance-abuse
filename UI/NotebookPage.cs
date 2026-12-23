@@ -101,6 +101,20 @@ public partial class NotebookPage : Control
         ShowPage(_pageIndex);
     }
 
+    /// <summary>Открывает страницу с указанной запиской (если она есть в блокноте).</summary>
+    public void OpenNote(NoteData? note)
+    {
+        if (!_built || _player == null || note == null) return;
+
+        var notes = _player.Notebook.FoundNotes;
+        for (int i = 0; i < notes.Count; i++)
+        {
+            if (notes[i].NoteId != note.NoteId) continue;
+            ShowPage(i + 1);
+            return;
+        }
+    }
+
     /// <summary>Снимает фокус с редактора при уходе с вкладки.</summary>
     public void ReleaseInputFocus()
     {

@@ -311,7 +311,12 @@ public static class UiStyle
 		{
 			WeaponData => SilhouetteKind.ItemWeapon,
 			ArmorData => SilhouetteKind.ItemArmor,
-			_ => SilhouetteKind.ItemMisc,
+			ConsumableData consumable => consumable.Category == ItemCategory.Food
+				? SilhouetteKind.ItemFood
+				: SilhouetteKind.ItemMed,
+			_ => item?.Category == ItemCategory.Valuable
+				? SilhouetteKind.ItemValuable
+				: SilhouetteKind.ItemResource,
 		};
 		Color tint = item != null ? RarityColor(item.Rarity) : MutedText;
 		SilhouetteIcon icon = SilhouetteIcon.Create(kind, tint, size, size);

@@ -12,6 +12,11 @@ public enum SilhouetteKind
     ItemWeapon,
     ItemArmor,
     ItemMisc,
+    ItemMed,
+    ItemFood,
+    ItemResource,
+    ItemValuable,
+    ItemContainer,
     EntitySilhouette,
 }
 
@@ -66,6 +71,11 @@ public partial class SilhouetteIcon : Control
             case SilhouetteKind.PlayerToken: DrawPlayerToken(s); break;
             case SilhouetteKind.ItemWeapon: DrawItemWeapon(s); break;
             case SilhouetteKind.ItemArmor: DrawItemArmor(s); break;
+            case SilhouetteKind.ItemMed: DrawItemMed(s); break;
+            case SilhouetteKind.ItemFood: DrawItemFood(s); break;
+            case SilhouetteKind.ItemResource: DrawItemResource(s); break;
+            case SilhouetteKind.ItemValuable: DrawItemValuable(s); break;
+            case SilhouetteKind.ItemContainer: DrawItemContainer(s); break;
             case SilhouetteKind.EntitySilhouette: DrawEntitySilhouette(s); break;
             default: DrawItemMisc(s); break;
         }
@@ -307,6 +317,84 @@ public partial class SilhouetteIcon : Control
         DrawRect(new Rect2(8.8f * u, 5.0f * u, 4.4f * u, 3.6f * u), _tint.Darkened(0.12f));
         DrawRect(new Rect2(8.8f * u, 5.0f * u, 4.4f * u, 3.6f * u), dark, false, 1.0f * u);
         DrawLine(new Vector2(8.2f * u, 4.4f * u), new Vector2(13.8f * u, 4.4f * u), dark, 1.4f * u, true);
+    }
+
+    private void DrawItemMed(Vector2 s)
+    {
+        float u = Mathf.Min(s.X, s.Y) / 22f;
+        Color dark = _tint.Darkened(0.55f);
+        Color fill = new(_tint, 0.92f);
+
+        // Аптечный крест.
+        DrawRect(new Rect2(9f * u, 2.5f * u, 4f * u, 17f * u), fill);
+        DrawRect(new Rect2(2.5f * u, 9f * u, 17f * u, 4f * u), fill);
+        DrawRect(new Rect2(9f * u, 2.5f * u, 4f * u, 17f * u), dark, false, 1.1f * u);
+        DrawRect(new Rect2(2.5f * u, 9f * u, 17f * u, 4f * u), dark, false, 1.1f * u);
+    }
+
+    private void DrawItemFood(Vector2 s)
+    {
+        float u = Mathf.Min(s.X, s.Y) / 22f;
+        Color dark = _tint.Darkened(0.55f);
+        Color band = _tint.Darkened(0.30f);
+
+        // Консервная банка.
+        DrawRect(new Rect2(6f * u, 6.5f * u, 10f * u, 12.5f * u), new Color(_tint, 0.92f));
+        DrawRect(new Rect2(6f * u, 10.5f * u, 10f * u, 3f * u), band);
+        DrawRect(new Rect2(6f * u, 6.5f * u, 10f * u, 12.5f * u), dark, false, 1.2f * u);
+        DrawRect(new Rect2(5.2f * u, 4.5f * u, 11.6f * u, 2.2f * u), _tint.Darkened(0.15f));
+        DrawRect(new Rect2(5.2f * u, 4.5f * u, 11.6f * u, 2.2f * u), dark, false, 1.0f * u);
+    }
+
+    private void DrawItemResource(Vector2 s)
+    {
+        float u = Mathf.Min(s.X, s.Y) / 22f;
+        Color dark = _tint.Darkened(0.55f);
+        Vector2 center = new(11f * u, 11f * u);
+
+        // Гайка-шестигранник.
+        var outer = new Vector2[6];
+        for (int i = 0; i < 6; i++)
+        {
+            float a = Mathf.Tau * i / 6f + Mathf.Pi / 6f;
+            outer[i] = center + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 8.5f * u;
+        }
+
+        DrawColoredPolygon(outer, new Color(_tint, 0.9f));
+        Stroke(outer, dark, 1.2f * u);
+        DrawCircle(center, 3.4f * u, new Color(0.06f, 0.07f, 0.055f, 1f));
+        DrawArc(center, 3.4f * u, 0f, Mathf.Tau, 16, dark, 1.0f * u, true);
+    }
+
+    private void DrawItemValuable(Vector2 s)
+    {
+        float u = Mathf.Min(s.X, s.Y) / 22f;
+        Color dark = _tint.Darkened(0.55f);
+
+        // Ромб-кристалл с огранкой.
+        Vector2[] diamond =
+        {
+            new(11f * u, 2.5f * u), new(19f * u, 9f * u),
+            new(11f * u, 19.5f * u), new(3f * u, 9f * u),
+        };
+        DrawColoredPolygon(diamond, new Color(_tint, 0.92f));
+        Stroke(diamond, dark, 1.2f * u);
+        DrawLine(new Vector2(3f * u, 9f * u), new Vector2(19f * u, 9f * u), dark, 0.9f * u);
+        DrawLine(new Vector2(11f * u, 2.5f * u), new Vector2(8f * u, 9f * u), dark, 0.8f * u);
+        DrawLine(new Vector2(11f * u, 2.5f * u), new Vector2(14f * u, 9f * u), dark, 0.8f * u);
+    }
+
+    private void DrawItemContainer(Vector2 s)
+    {
+        float u = Mathf.Min(s.X, s.Y) / 22f;
+        Color dark = _tint.Darkened(0.55f);
+
+        // Компактный ящик для маркера контейнеров на карте.
+        DrawRect(new Rect2(3f * u, 5f * u, 16f * u, 13f * u), new Color(_tint, 0.26f));
+        DrawRect(new Rect2(3f * u, 5f * u, 16f * u, 13f * u), _tint, false, 1.3f * u);
+        DrawLine(new Vector2(3f * u, 10f * u), new Vector2(19f * u, 10f * u), _tint, 1.1f * u);
+        DrawLine(new Vector2(11f * u, 5f * u), new Vector2(11f * u, 18f * u), _tint, 1.1f * u);
+        DrawRect(new Rect2(3f * u, 5f * u, 16f * u, 13f * u), dark, false, 0.6f * u);
     }
 
     // ---- Примитивы ----

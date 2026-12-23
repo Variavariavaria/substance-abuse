@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Godot;
@@ -7,7 +8,9 @@ using SubstanceAbuse.Characters;
 using SubstanceAbuse.Combat.Data;
 using SubstanceAbuse.Combat.Logic;
 using SubstanceAbuse.Common;
+using SubstanceAbuse.Items;
 using SubstanceAbuse.UI;
+using SubstanceAbuse.WorldGen;
 
 namespace SubstanceAbuse.Combat.UI;
 
@@ -17,6 +20,12 @@ public partial class CombatOverlay : Control
     public event Action? ContinueRequested;
     public event Action? ReturnToBaseRequested;
     public event Action? MainMenuRequested;
+
+    /// <summary>Этаж боя — нужен для определения редкости добычи с врага.</summary>
+    public int FloorNumber { get; set; } = 100;
+
+    /// <summary>В комнате после победы остались необследованные контейнеры.</summary>
+    public bool RoomHasLoot { get; set; }
 
     private const double EnemyTurnDelay = 0.35;
     private const string ColorAccent = "#c4be8e";
@@ -33,6 +42,8 @@ public partial class CombatOverlay : Control
     private bool _enemyTurnPending;
     private readonly System.Collections.Generic.List<string> _journalEntries = new();
     private bool _journalNeedsTrim;
+    private readonly List<ItemData> _victoryDrops = new();
+    private bool _victoryLootRolled;
 
     private Label _header = null!;
     private Label _initiativeLabel = null!;
@@ -53,6 +64,8 @@ public partial class CombatOverlay : Control
     private Label _actionsTitle = null!;
     private PanelContainer _resultCard = null!;
     private Label _resultLabel = null!;
+    private VBoxContainer _lootSection = null!;
+    private HFlowContainer _lootFlow = null!;
     private Button _continueButton = null!;
     private Button _baseButton = null!;
     private Button _menuButton = null!;
@@ -187,6 +200,27 @@ public partial class CombatOverlay : Control
         _resultLabel = UiStyle.Header("");
         _resultLabel.HorizontalAlignment = HorizontalAlignment.Center;
         resultBox.AddChild(_resultLabel);
+
+        // Блок «Добыча:» на экране победы.
+        _lootSection = new VBoxContainer
+        {
+            Visible = false,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+        };
+        _lootSection.AddThemeConstantOverride("separation", 3);
+        resultBox.AddChild(_lootSection);
+
+        var lootTitle = UiStyle.Small(UiStyle.Text.LootSectionTitle, UiStyle.MutedText);
+        lootTitle.AddThemeFontSizeOverride("font_size", 12);
+        _lootSection.AddChild(lootTitle);
+
+        _lootFlow = new HFlowContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+        };
+        _lootFlow.AddThemeConstantOverride("h_separation", 6);
+        _lootFlow.AddThemeConstantOverride("v_separation", 4);
+        _lootSection.AddChild(_lootFlow);
 
         var resultButtons = new HBoxContainer
         {
@@ -606,7 +640,17 @@ public partial class CombatOverlay : Control
         bool finished = _session.Outcome != CombatOutcome.InProgress;
         _resultCard.Visible = finished;
 
+        bool victory = _session.Outcome == CombatOutcome.PlayerVictory;
+        if (victory && !_victoryLootRolled)
+        {
+            _victoryLootRolled = true;
+            RollVictoryLoot();
+        }
+
+        UpdateVictoryLootSection(victory);
+
         _continueButton.Visible = finished && _session.Outcome != CombatOutcome.PlayerDefeated;
+        _continueButton.Text = victory && RoomHasLoot ? UiStyle.Text.SearchRoom : "Продолжить";
         bool defeated = _session.Outcome == CombatOutcome.PlayerDefeated;
         _baseButton.Visible = defeated;
         _menuButton.Visible = defeated;
@@ -621,6 +665,62 @@ public partial class CombatOverlay : Control
         };
         _resultLabel.AddThemeColorOverride("font_color",
             _session.Outcome == CombatOutcome.PlayerDefeated ? UiStyle.DangerText : UiStyle.Accent);
+    }
+
+    private void RollVictoryLoot()
+    {
+        _victoryDrops.Clear();
+        if (_playerData == null) return;
+
+        List<ItemData> drops = LootCatalog.RollEnemyDrop(FloorNumber);
+        foreach (ItemData item in drops)
+        {
+            _victoryDrops.Add(item);
+            _playerData.AddItem(item);
+            GameLog.Info($"Добыча с врага: {item.ItemName} [{item.ItemID}]");
+        }
+
+        if (drops.Count == 0) GameLog.Info("Добыча с врага: ничего ценного");
+    }
+
+    private void UpdateVictoryLootSection(bool victory)
+    {
+        if (_lootSection == null || _lootFlow == null) return;
+
+        foreach (Godot.Node child in _lootFlow.GetChildren())
+        {
+            _lootFlow.RemoveChild(child);
+            child.QueueFree();
+        }
+
+        _lootSection.Visible = victory;
+        if (!victory) return;
+
+        if (_victoryDrops.Count == 0)
+        {
+            var none = UiStyle.Small(UiStyle.Text.NothingValuable, UiStyle.MutedText);
+            none.AddThemeFontSizeOverride("font_size", 13);
+            _lootFlow.AddChild(none);
+            return;
+        }
+
+        foreach (ItemData item in _victoryDrops)
+        {
+            var chip = new PanelContainer { TooltipText = item.Description };
+            chip.AddThemeStyleboxOverride("panel",
+                UiStyle.CreateCardStyle(UiStyle.CardBackgroundSunken, UiStyle.BorderSubtle, 6, 3, 3));
+
+            var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+            row.AddThemeConstantOverride("separation", 5);
+            chip.AddChild(row);
+            row.AddChild(UiStyle.CreateItemIcon(item, 18));
+
+            var name = UiStyle.Small(item.ItemName, UiStyle.RarityColor(item.Rarity));
+            name.AddThemeFontSizeOverride("font_size", 13);
+            row.AddChild(name);
+
+            _lootFlow.AddChild(chip);
+        }
     }
 
     private void OnTurnStarted() => MaybeScheduleEnemyTurn();
