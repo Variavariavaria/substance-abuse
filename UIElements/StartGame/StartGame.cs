@@ -8,7 +8,7 @@ using SubstanceAbuse.UI;
 
 namespace SubstanceAbuse.UiElements.StartGame;
 
-/// <summary>Экран выбора нового забега: заголовок, две карточки, поле сида и футер.</summary>
+/// <summary>Экран выбора нового забега: заголовок, карточки «Новая игра» / «Загрузить игру», сид и футер.</summary>
 public partial class StartGame : Control
 {
     private const string GameTitle = "SUBSTANCE ABUSE";
@@ -16,8 +16,10 @@ public partial class StartGame : Control
     private const string NewGameTitle = "Новая игра";
     private const string NewGameCaption = "Начать спуск с 100-го этажа";
     private const string LoadGameTitle = "Загрузить игру";
-    private const string LoadGameCaption = "Нет сохранённых забегов";
-    private const string LoadGameTooltip = "Система сохранений появится позже";
+    private const string LoadGameCaptionEmpty = "Нет сохранённых забегов";
+    private const string LoadGameCaptionBroken = "Файл сохранения повреждён";
+    private const string DeleteSaveText = "Удалить сохранение";
+    private const string DeleteSaveArmedText = "Удалить? (ещё раз)";
     private const string SeedLabel = "Сид мира:";
     private const string SeedPlaceholder = "Оставьте пустым для случайного сида";
     private const string BackText = "‹ Назад";
@@ -29,6 +31,8 @@ public partial class StartGame : Control
 
     private LineEdit _seedInput = null!;
     private Button _newGameButton = null!;
+    private string _seedDraft = "";
+    private bool _deleteArmed;
 
     public override void _Ready()
     {
@@ -44,8 +48,25 @@ public partial class StartGame : Control
         GoBack();
     }
 
+    private void RebuildUi()
+    {
+        if (_seedInput != null) _seedDraft = _seedInput.Text;
+
+        foreach (Godot.Node child in GetChildren())
+        {
+            RemoveChild(child);
+            child.QueueFree();
+        }
+
+        BuildUi();
+    }
+
     private void BuildUi()
     {
+        bool hasSaveFile = SaveSystem.HasSave();
+        SaveSummary? summary = null;
+        bool validSave = hasSaveFile && SaveSystem.TryGetSummary(out summary) && summary != null;
+
         var center = new CenterContainer();
         AddChild(center);
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -81,14 +102,47 @@ public partial class StartGame : Control
         cards.AddThemeConstantOverride("separation", 24);
         column.AddChild(cards);
 
-        _newGameButton = BuildCardButton(NewGameTitle, NewGameCaption, false,
+        _newGameButton = BuildCardButton(NewGameTitle, NewGameCaption, null, false,
             "Начать новый спуск с 100-го этажа");
         _newGameButton.Pressed += OnNewGamePressed;
         cards.AddChild(_newGameButton);
 
-        Button loadCard = BuildCardButton(LoadGameTitle, LoadGameCaption, true, LoadGameTooltip);
-        loadCard.Disabled = true;
-        cards.AddChild(loadCard);
+        var loadColumn = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Begin };
+        loadColumn.AddThemeConstantOverride("separation", 4);
+        cards.AddChild(loadColumn);
+
+        if (validSave && summary != null)
+        {
+            string caption = $"Этаж {summary.FloorNumber} · Ур. {summary.Level}";
+            Button loadCard = BuildCardButton(LoadGameTitle, caption, summary.SavedAtLocalText, false,
+                $"Загрузить сохранённый забег (сид «{summary.WorldSeed}»)");
+            loadCard.Pressed += OnLoadGamePressed;
+            loadColumn.AddChild(loadCard);
+        }
+        else
+        {
+            string caption = hasSaveFile ? LoadGameCaptionBroken : LoadGameCaptionEmpty;
+            Button loadCard = BuildCardButton(LoadGameTitle, caption, null, true,
+                hasSaveFile ? "Файл сохранения повреждён — удалите его и начните новый забег" : "Сохранений пока нет");
+            loadCard.Disabled = true;
+            loadColumn.AddChild(loadCard);
+        }
+
+        if (hasSaveFile)
+        {
+            var delete = new Button
+            {
+                Text = _deleteArmed ? DeleteSaveArmedText : DeleteSaveText,
+                CustomMinimumSize = new Vector2(0, 24),
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                TooltipText = _deleteArmed ? "Нажмите ещё раз для удаления" : "Удалить файл сохранения",
+            };
+            delete.AddThemeFontSizeOverride("font_size", 11);
+            UiStyle.ApplyCompactButtonTheme(delete);
+            if (_deleteArmed) delete.AddThemeColorOverride("font_color", UiStyle.DangerText);
+            delete.Pressed += OnDeleteSavePressed;
+            loadColumn.AddChild(delete);
+        }
 
         column.AddChild(new Control { CustomMinimumSize = new Vector2(0, 6) });
 
@@ -111,6 +165,7 @@ public partial class StartGame : Control
         {
             PlaceholderText = SeedPlaceholder,
             MaxLength = 32,
+            Text = _seedDraft,
             CustomMinimumSize = new Vector2(0, 36),
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
         };
@@ -159,7 +214,8 @@ public partial class StartGame : Control
         _newGameButton.GrabFocus();
     }
 
-    private static Button BuildCardButton(string titleText, string captionText, bool disabled, string tooltip)
+    private static Button BuildCardButton(string titleText, string captionText, string? extraLine,
+        bool disabled, string tooltip)
     {
         var button = new Button
         {
@@ -207,6 +263,18 @@ public partial class StartGame : Control
         caption.AddThemeFontSizeOverride("font_size", 13);
         caption.AddThemeColorOverride("font_color", disabled ? DisabledCardText : UiStyle.MutedText);
         box.AddChild(caption);
+
+        if (!disabled && !string.IsNullOrWhiteSpace(extraLine))
+        {
+            var extra = new Label
+            {
+                Text = extraLine,
+                HorizontalAlignment = HorizontalAlignment.Center,
+            };
+            extra.AddThemeFontSizeOverride("font_size", 11);
+            extra.AddThemeColorOverride("font_color", UiStyle.MutedText);
+            box.AddChild(extra);
+        }
 
         var accentLine = new ColorRect
         {
@@ -265,9 +333,40 @@ public partial class StartGame : Control
         if (seed.Length > 32) seed = seed[..32];
         if (seed.Length == 0) seed = GenerateSeed();
 
+        SaveSystem.PendingLoadSave = null;
         Core.Instance.Random.SetSeed(seed);
         GameLog.Info($"StartGame: выбран сид «{seed}», переход к спуску");
         Core.Instance.Scenes.LoadGameScreen();
+    }
+
+    private void OnLoadGamePressed()
+    {
+        if (!SaveSystem.TryLoad(out SaveData? data) || data == null)
+        {
+            GameLog.Warn("StartGame: сохранение не загрузилось");
+            _deleteArmed = false;
+            RebuildUi();
+            return;
+        }
+
+        Core.Instance.Random.SetSeed(data.WorldSeed);
+        SaveSystem.PendingLoadSave = data;
+        GameLog.Info($"StartGame: загрузка сохранения (этаж {data.Position.FloorNumber}, сид «{data.WorldSeed}»)");
+        Core.Instance.Scenes.LoadGameScreen();
+    }
+
+    private void OnDeleteSavePressed()
+    {
+        if (!_deleteArmed)
+        {
+            _deleteArmed = true;
+            RebuildUi();
+            return;
+        }
+
+        SaveSystem.DeleteSave();
+        _deleteArmed = false;
+        RebuildUi();
     }
 
     private static string GenerateSeed() =>
