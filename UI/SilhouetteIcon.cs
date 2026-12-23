@@ -1,0 +1,269 @@
+#nullable enable
+using Godot;
+
+namespace SubstanceAbuse.UI;
+
+/// <summary>Виды процедурных силуэтов и мини-иконок.</summary>
+public enum SilhouetteKind
+{
+    AvatarPortrait,
+    EnemyPortrait,
+    PlayerToken,
+    ItemWeapon,
+    ItemArmor,
+    ItemMisc,
+}
+
+/// <summary>Процедурные векторные силуэты и иконки через _Draw (без внешних PNG).</summary>
+public partial class SilhouetteIcon : Control
+{
+    private SilhouetteKind _kind = SilhouetteKind.ItemMisc;
+    private Color _tint = Color.FromHtml("#dedcd0");
+
+    public SilhouetteKind Kind
+    {
+        get => _kind;
+        set { _kind = value; QueueRedraw(); }
+    }
+
+    public Color Tint
+    {
+        get => _tint;
+        set { _tint = value; QueueRedraw(); }
+    }
+
+    /// <summary>Создаёт иконку с заданным видом, оттенком и размером.</summary>
+    public static SilhouetteIcon Create(SilhouetteKind kind, Color? tint = null,
+        float width = 0, float height = 0)
+    {
+        var icon = new SilhouetteIcon
+        {
+            Kind = kind,
+            Tint = tint ?? Color.FromHtml("#dedcd0"),
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+
+        if (width > 0 || height > 0)
+        {
+            var min = new Vector2(width, height);
+            icon.CustomMinimumSize = min;
+            icon.Size = min;
+        }
+
+        return icon;
+    }
+
+    public override void _Draw()
+    {
+        Vector2 s = Size;
+        if (s.X <= 0 || s.Y <= 0) return;
+
+        switch (_kind)
+        {
+            case SilhouetteKind.AvatarPortrait: DrawAvatarPortrait(s); break;
+            case SilhouetteKind.EnemyPortrait: DrawEnemyPortrait(s); break;
+            case SilhouetteKind.PlayerToken: DrawPlayerToken(s); break;
+            case SilhouetteKind.ItemWeapon: DrawItemWeapon(s); break;
+            case SilhouetteKind.ItemArmor: DrawItemArmor(s); break;
+            default: DrawItemMisc(s); break;
+        }
+    }
+
+    // ---- Портреты ----
+
+    private void DrawAvatarPortrait(Vector2 s)
+    {
+        float w = s.X;
+        float h = s.Y;
+
+        DrawRect(new Rect2(Vector2.Zero, s), Color.FromHtml("#171a15"));
+        FillEllipse(new Vector2(w * 0.5f, h * 0.40f), w * 0.47f, h * 0.40f, Color.FromHtml("#20241c"));
+
+        // Плечи и плащ.
+        Vector2[] coat =
+        {
+            new(w * 0.12f, h), new(w * 0.16f, h * 0.80f), new(w * 0.30f, h * 0.64f),
+            new(w * 0.40f, h * 0.58f), new(w * 0.60f, h * 0.58f), new(w * 0.70f, h * 0.64f),
+            new(w * 0.84f, h * 0.80f), new(w * 0.88f, h),
+        };
+        DrawColoredPolygon(coat, Color.FromHtml("#3a4034"));
+        Stroke(coat, Color.FromHtml("#5a614e"), 1.2f);
+
+        // Воротник-стойка и лацканы.
+        Vector2[] neck = { new(w * 0.44f, h * 0.54f), new(w * 0.56f, h * 0.54f), new(w * 0.55f, h * 0.64f), new(w * 0.45f, h * 0.64f) };
+        DrawColoredPolygon(neck, Color.FromHtml("#4a4f42"));
+
+        Vector2[] collar = { new(w * 0.34f, h * 0.61f), new(w * 0.50f, h * 0.80f), new(w * 0.43f, h * 0.86f), new(w * 0.29f, h * 0.68f) };
+        DrawColoredPolygon(collar, Color.FromHtml("#474d3f"));
+        Vector2[] collarR = { new(w * 0.66f, h * 0.61f), new(w * 0.50f, h * 0.80f), new(w * 0.57f, h * 0.86f), new(w * 0.71f, h * 0.68f) };
+        DrawColoredPolygon(collarR, Color.FromHtml("#414739"));
+
+        // Капюшон и голова.
+        Vector2 head = new(w * 0.5f, h * 0.36f);
+        DrawCircle(head, w * 0.195f, Color.FromHtml("#2b2f27"));
+        DrawCircle(head, w * 0.155f, Color.FromHtml("#4d5345"));
+        FillEllipse(new Vector2(w * 0.5f, h * 0.42f), w * 0.13f, h * 0.09f, Color.FromHtml("#3a3f34"));
+        DrawArc(head, w * 0.155f, Mathf.Pi * 0.62f, Mathf.Pi * 1.38f, 14, Color.FromHtml("#8b917c"), 1.2f, true);
+    }
+
+    private void DrawEnemyPortrait(Vector2 s)
+    {
+        float w = s.X;
+        float h = s.Y;
+
+        DrawRect(new Rect2(Vector2.Zero, s), Color.FromHtml("#161311"));
+        FillEllipse(new Vector2(w * 0.5f, h * 0.42f), w * 0.5f, h * 0.48f, Color.FromHtml("#1e1513"));
+        FillEllipse(new Vector2(w * 0.5f, h * 0.955f), w * 0.36f, h * 0.045f, new Color(0, 0, 0, 0.5f));
+
+        // Сгорбленная спина и туловище.
+        Vector2[] body =
+        {
+            new(w * 0.18f, h * 0.98f), new(w * 0.22f, h * 0.74f), new(w * 0.30f, h * 0.56f),
+            new(w * 0.46f, h * 0.44f), new(w * 0.64f, h * 0.40f), new(w * 0.78f, h * 0.52f),
+            new(w * 0.84f, h * 0.72f), new(w * 0.86f, h * 0.98f),
+        };
+        DrawColoredPolygon(body, Color.FromHtml("#231d1b"));
+        Stroke(body, Color.FromHtml("#483632"), 1.2f);
+
+        // Свисающая рука.
+        Vector2[] arm =
+        {
+            new(w * 0.30f, h * 0.58f), new(w * 0.20f, h * 0.74f), new(w * 0.13f, h * 0.92f),
+            new(w * 0.21f, h * 0.95f), new(w * 0.30f, h * 0.80f), new(w * 0.38f, h * 0.66f),
+        };
+        DrawColoredPolygon(arm, Color.FromHtml("#2a2220"));
+        Stroke(arm, Color.FromHtml("#3f302d"), 1.0f);
+
+        // Лохмотья на спине.
+        Vector2[] rags =
+        {
+            new(w * 0.46f, h * 0.44f), new(w * 0.50f, h * 0.36f), new(w * 0.55f, h * 0.42f),
+            new(w * 0.60f, h * 0.35f), new(w * 0.66f, h * 0.40f),
+        };
+        Stroke(rags, Color.FromHtml("#483632"), 1.0f, false);
+
+        // Голова в капюшоне и тусклые глаза.
+        Vector2 head = new(w * 0.63f, h * 0.33f);
+        FillEllipse(head, w * 0.20f, h * 0.15f, Color.FromHtml("#1b1615"));
+        DrawCircle(head, w * 0.150f, Color.FromHtml("#2c2422"));
+        float eyeR = Mathf.Max(1.3f, w * 0.026f);
+        DrawCircle(new Vector2(w * 0.575f, h * 0.335f), eyeR, new Color(0.63f, 0.29f, 0.29f, 0.85f));
+        DrawCircle(new Vector2(w * 0.675f, h * 0.342f), eyeR, new Color(0.63f, 0.29f, 0.29f, 0.85f));
+        DrawCircle(new Vector2(w * 0.575f, h * 0.335f), eyeR * 0.45f, new Color(0.85f, 0.50f, 0.50f, 0.9f));
+        DrawCircle(new Vector2(w * 0.675f, h * 0.342f), eyeR * 0.45f, new Color(0.85f, 0.50f, 0.50f, 0.9f));
+    }
+
+    private void DrawPlayerToken(Vector2 s)
+    {
+        float w = s.X;
+        float h = s.Y;
+
+        // Тень-эллипс снизу.
+        FillEllipse(new Vector2(w * 0.5f, h * 0.925f), w * 0.40f, h * 0.075f, new Color(0, 0, 0, 0.55f));
+
+        Color body = new("e0dcd0");
+        Color outline = new("1b1e18");
+
+        // Плащ.
+        Vector2[] cloak = { new(w * 0.28f, h * 0.40f), new(w * 0.72f, h * 0.40f), new(w * 0.88f, h * 0.88f), new(w * 0.12f, h * 0.88f) };
+        DrawColoredPolygon(cloak, body);
+        Stroke(cloak, outline, 1.4f);
+
+        // Плечи.
+        FillEllipse(new Vector2(w * 0.5f, h * 0.41f), w * 0.25f, h * 0.075f, body);
+        Stroke(new[]
+        {
+            new Vector2(w * 0.25f, h * 0.41f), new Vector2(w * 0.32f, h * 0.36f),
+            new Vector2(w * 0.68f, h * 0.36f), new Vector2(w * 0.75f, h * 0.41f),
+        }, outline, 1.2f);
+
+        // Голова в капюшоне.
+        Vector2 head = new(w * 0.5f, h * 0.22f);
+        DrawCircle(head, w * 0.185f, body);
+        DrawArc(head, w * 0.185f, 0f, Mathf.Tau, 18, outline, 1.4f, true);
+        FillEllipse(new Vector2(w * 0.5f, h * 0.265f), w * 0.12f, h * 0.07f, new Color(0.16f, 0.18f, 0.15f, 1f));
+
+        // Слабая латунная метка снизу.
+        DrawLine(new Vector2(w * 0.34f, h * 0.955f), new Vector2(w * 0.66f, h * 0.955f), UiStyle.BorderAccent, 1.6f);
+    }
+
+    // ---- Мини-иконки предметов ----
+
+    private void DrawItemWeapon(Vector2 s)
+    {
+        float u = Mathf.Min(s.X, s.Y) / 22f;
+        Color dark = _tint.Darkened(0.55f);
+        Color mid = _tint.Darkened(0.18f);
+
+        // Рукоять.
+        DrawLine(new Vector2(7.2f * u, 14.8f * u), new Vector2(3.8f * u, 18.6f * u), dark, 2.4f * u, true);
+
+        // Клинок.
+        Vector2[] blade = { new(17.6f * u, 2.6f * u), new(19.4f * u, 4.4f * u), new(9.0f * u, 15.2f * u), new(6.8f * u, 13.0f * u) };
+        DrawColoredPolygon(blade, _tint);
+        Stroke(blade, dark, 1.1f * u);
+
+        // Гарда.
+        DrawLine(new Vector2(6.0f * u, 15.8f * u), new Vector2(10.4f * u, 11.4f * u), mid, 2.0f * u, true);
+    }
+
+    private void DrawItemArmor(Vector2 s)
+    {
+        float u = Mathf.Min(s.X, s.Y) / 22f;
+        Color dark = _tint.Darkened(0.55f);
+
+        Vector2[] shield =
+        {
+            new(11f * u, 2.2f * u), new(18.8f * u, 5.2f * u), new(18.8f * u, 11.4f * u),
+            new(11f * u, 19.8f * u), new(3.2f * u, 11.4f * u), new(3.2f * u, 5.2f * u),
+        };
+        DrawColoredPolygon(shield, new Color(_tint, 0.88f));
+        Stroke(shield, dark, 1.2f * u);
+
+        Vector2[] inner =
+        {
+            new(11f * u, 5.6f * u), new(15.8f * u, 7.3f * u), new(15.8f * u, 10.8f * u),
+            new(11f * u, 16.0f * u), new(6.2f * u, 10.8f * u), new(6.2f * u, 7.3f * u),
+        };
+        Stroke(inner, dark, 1.0f * u);
+    }
+
+    private void DrawItemMisc(Vector2 s)
+    {
+        float u = Mathf.Min(s.X, s.Y) / 22f;
+        Color dark = _tint.Darkened(0.55f);
+        Color band = _tint.Darkened(0.30f);
+
+        // Банка/склянка.
+        var body = new Rect2(6.4f * u, 8.6f * u, 9.2f * u, 10.6f * u);
+        DrawRect(body, new Color(_tint, 0.9f));
+        DrawRect(body, dark, false, 1.2f * u);
+        DrawRect(new Rect2(6.4f * u, 12.4f * u, 9.2f * u, 2.6f * u), band);
+        DrawRect(new Rect2(8.8f * u, 5.0f * u, 4.4f * u, 3.6f * u), _tint.Darkened(0.12f));
+        DrawRect(new Rect2(8.8f * u, 5.0f * u, 4.4f * u, 3.6f * u), dark, false, 1.0f * u);
+        DrawLine(new Vector2(8.2f * u, 4.4f * u), new Vector2(13.8f * u, 4.4f * u), dark, 1.4f * u, true);
+    }
+
+    // ---- Примитивы ----
+
+    private void FillEllipse(Vector2 center, float rx, float ry, Color color, int segments = 28)
+    {
+        var pts = new Vector2[segments];
+        for (int i = 0; i < segments; i++)
+        {
+            float a = Mathf.Tau * i / segments;
+            pts[i] = center + new Vector2(Mathf.Cos(a) * rx, Mathf.Sin(a) * ry);
+        }
+
+        DrawColoredPolygon(pts, color);
+    }
+
+    private void Stroke(Vector2[] pts, Color color, float width = 1.2f, bool closed = true)
+    {
+        if (pts.Length < 2) return;
+        var line = new Vector2[closed ? pts.Length + 1 : pts.Length];
+        pts.CopyTo(line, 0);
+        if (closed) line[pts.Length] = pts[0];
+        DrawPolyline(line, color, width, true);
+    }
+}
